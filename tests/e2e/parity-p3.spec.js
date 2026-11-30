@@ -97,6 +97,37 @@ test.describe('Ticket Tool parity (P3)', () => {
 		await expect(page.getByText('Only members with Manage Server can change this.')).toBeVisible();
 	});
 
+	test('dashboard roles: no ticket statistics on the overview or the categories list', async ({
+		page,
+		context,
+		baseURL,
+		issues
+	}) => {
+		await context.addCookies([{ name: 'e2e_dashboard_role', value: '1', url: baseURL }]);
+		await page.goto(`/settings/${GUILD_ID}`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByRole('heading', { name: 'Tags', exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Response time' })).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: 'Tickets', exact: true })).toHaveCount(0);
+		await page.goto(`/settings/${GUILD_ID}/categories`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByText('Get help')).toBeVisible();
+		await expect(page.getByText(/response$/)).toHaveCount(0);
+		expect(issues.errors).toEqual([]);
+	});
+
+	test('without a dashboard role, the overview and categories list show statistics', async ({
+		page
+	}) => {
+		await page.goto(`/settings/${GUILD_ID}`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByRole('heading', { name: 'Response time' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Tickets', exact: true })).toBeVisible();
+		await page.goto(`/settings/${GUILD_ID}/categories`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByText(/5m\s+response/)).toBeVisible();
+	});
+
 	test('without a dashboard role, Statistics and staff roles are there', async ({ page }) => {
 		await page.goto(`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
 		await page.waitForLoadState('networkidle');

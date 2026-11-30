@@ -43,6 +43,7 @@
 				// not a zip file: show the "doesn't appear to be a valid export" warning
 				iconUrl = undefined;
 				comment = false;
+				exportedAt = undefined;
 				loading = false;
 				return;
 			}
@@ -61,6 +62,7 @@
 				}).format(new Date(comment.exportedAt));
 			} catch {
 				comment = false;
+				exportedAt = undefined;
 			}
 			loading = false;
 		}

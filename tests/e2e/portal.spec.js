@@ -182,6 +182,27 @@ test.describe('replying', () => {
 		await expect(page.getByText('Live', { exact: true })).toBeVisible();
 	});
 
+	test('"Use this tab" shows the messages sent while another tab had the live stream', async ({
+		page,
+		request
+	}) => {
+		await page.goto(`${ticketsPath}/${OPEN_TICKET}`);
+		await expect(page.getByText('Live', { exact: true })).toBeVisible();
+		await request.post('/__emit', { data: { ticket: OPEN_TICKET, event: 'replaced', data: {} } });
+		await expect(page.getByTestId('live-paused')).toBeVisible();
+		// a reply while this tab is paused: its stream is closed, so the message isn't sent to it
+		const text = `Sent while paused ${Date.now()}`;
+		const res = await request.post(`/api/guilds/${GUILD_ID}/tickets/${OPEN_TICKET}/messages`, {
+			data: { content: text }
+		});
+		expect(res.status()).toBe(201);
+		const log = page.getByRole('log', { name: 'Messages' });
+		await expect(log.getByText(text)).toHaveCount(0);
+		await page.getByRole('button', { name: 'Use this tab' }).click();
+		await expect(page.getByText('Live', { exact: true })).toBeVisible();
+		await expect(log.getByText(text)).toBeVisible();
+	});
+
 	test('the live stream stops when access is revoked', async ({ page, request }) => {
 		await page.goto(`${ticketsPath}/${OPEN_TICKET}`);
 		await expect(page.getByText('Live')).toBeVisible();

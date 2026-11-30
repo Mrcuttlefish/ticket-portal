@@ -148,7 +148,12 @@ http
 			const guild = ownerId
 				? { ...f.guild, ownerId, canManageData: ownerId === f.user.id }
 				: f.guild;
-			return json(res, 200, viaDashboardRole ? { ...guild, viaDashboardRole } : guild);
+			// like the bot, no ticket statistics for dashboard roles
+			const stats = {
+				categories: guild.stats.categories.map(({ id, name }) => ({ id, name })),
+				tags: guild.stats.tags
+			};
+			return json(res, 200, viaDashboardRole ? { ...guild, stats, viaDashboardRole } : guild);
 		}
 		if (p === `${g}/export`) {
 			// the bot only lets the owner export; an unknown owner is treated as "not you"
@@ -165,8 +170,12 @@ http
 			return res.end('PK');
 		}
 		if (p === `${g}/categories`) {
+			const viaDashboardRole = /(?:^|;\s*)e2e_dashboard_role=1/.test(req.headers.cookie ?? '');
 			return json(res, 200, [
-				{ ...f.category(), stats: { avgResolutionTime: '1h', avgResponseTime: '5m' } }
+				{
+					...f.category(),
+					stats: viaDashboardRole ? undefined : { avgResolutionTime: '1h', avgResponseTime: '5m' }
+				}
 			]);
 		}
 		if (p === `${g}/categories/${f.CATEGORY_ID}`) {
