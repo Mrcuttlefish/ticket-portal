@@ -4,6 +4,20 @@ import ms from 'ms';
 export const WEBHOOK_SECRET_MASK = '********';
 
 /**
+ * Settings that decide where tickets go: the log and transcript channels, transcript DMs and the webhook. Only members
+ * with Manage Server can change them (the bot refuses dashboard roles), because pointing one at a channel or server
+ * you read would send you every ticket.
+ */
+export const DESTINATIONS = [
+	'logChannel',
+	'logExclude',
+	'transcriptChannel',
+	'transcriptDm',
+	'webhookSecret',
+	'webhookUrl'
+];
+
+/**
  * Format a duration in milliseconds for a text input ("1h", "30m").
  * `null`/`undefined` → '' (not set); `0` → 'off' when `allowOff`.
  * @param {number | null | undefined} value

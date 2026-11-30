@@ -97,6 +97,74 @@ test.describe('Ticket Tool parity (P3)', () => {
 		await expect(page.getByText('Only members with Manage Server can change this.')).toBeVisible();
 	});
 
+	test("dashboard roles: where transcripts, logs and webhook events go is read-only and isn't sent", async ({
+		page,
+		request,
+		context,
+		baseURL,
+		issues
+	}) => {
+		await context.addCookies([{ name: 'e2e_dashboard_role', value: '1', url: baseURL }]);
+		await page.goto(`/settings/${GUILD_ID}/general`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByTestId('destinations-locked')).toContainText(
+			'Only members with Manage Server can change the log and transcript settings'
+		);
+		await expect(page.getByTestId('webhook-locked')).toContainText(
+			'Only members with Manage Server can change the webhook'
+		);
+		await expect(page.getByLabel('Log channel')).toBeDisabled();
+		await expect(page.getByLabel('Transcript channel')).toBeDisabled();
+		await expect(
+			page.getByRole('checkbox', { name: /Send the transcript to the member/ })
+		).toBeDisabled();
+		// they can see the webhook URL, but not change it or the secret
+		await expect(page.getByRole('textbox', { name: /^URL/ })).toHaveValue(
+			'https://example.com/hook'
+		);
+		await expect(page.getByRole('textbox', { name: /^URL/ })).toBeDisabled();
+		await expect(page.getByRole('textbox', { name: 'Secret' })).toBeDisabled();
+		await expect(page.getByRole('checkbox', { name: 'Remove the saved secret' })).toHaveCount(0);
+
+		// everything else still saves, without the settings the bot would refuse to change (the footer finds this
+		// test's request among those of tests running at the same time)
+		const footer = `Saved with a dashboard role ${Date.now()}`;
+		await page.getByRole('textbox', { name: /^Footer/ }).fill(footer);
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByRole('status')).toContainText('Saved');
+		const requests = await (await request.get('/__requests')).json();
+		const sent = requests.find(
+			(r) => r.method === 'PATCH' && r.path.endsWith('/settings') && r.body?.includes(footer)
+		);
+		const body = JSON.parse(sent.body);
+		expect(body.footer).toBe(footer);
+		for (const field of [
+			'logChannel',
+			'logExclude',
+			'transcriptChannel',
+			'transcriptDm',
+			'webhookSecret',
+			'webhookUrl'
+		]) {
+			expect(body).not.toHaveProperty(field);
+		}
+		expect(issues.errors).toEqual([]);
+	});
+
+	test('without a dashboard role, the transcript, log and webhook settings can be changed', async ({
+		page
+	}) => {
+		await page.goto(`/settings/${GUILD_ID}/general`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByTestId('destinations-locked')).toHaveCount(0);
+		await expect(page.getByTestId('webhook-locked')).toHaveCount(0);
+		await expect(page.getByLabel('Log channel')).toBeEnabled();
+		await expect(page.getByLabel('Transcript channel')).toBeEnabled();
+		await expect(page.getByRole('textbox', { name: /^URL/ })).toBeEnabled();
+		await expect(page.getByRole('textbox', { name: 'Secret' })).toBeEnabled();
+		await expect(page.getByRole('checkbox', { name: 'Remove the saved secret' })).toBeEnabled();
+	});
+
 	test('dashboard roles: no ticket statistics on the overview or the categories list', async ({
 		page,
 		context,

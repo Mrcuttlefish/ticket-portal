@@ -8,6 +8,7 @@
 	import Hint from '$components/settings/Hint.svelte';
 	import SaveBar from '$components/settings/SaveBar.svelte';
 	import {
+		DESTINATIONS,
 		LOG_EVENTS,
 		WEBHOOK_SECRET_MASK,
 		buttonRolesToForm,
@@ -102,16 +103,21 @@
 			json.staleAfter = inputToDuration(settings.staleAfter, { field: 'Stale after' });
 			json.holidays = normaliseHolidays(settings.holidays);
 			json.ticketNumberOffset = Number(settings.ticketNumberOffset) || 0;
-			json.webhookUrl = parseWebhookUrl(settings.webhookUrl);
-			json.webhookSecret = webhookSecretPayload({
-				input: webhookSecret,
-				hadSecret: hadWebhookSecret,
-				remove: removeWebhookSecret
-			});
+			if (viaDashboardRole) {
+				// only Manage Server can change where tickets go, so these aren't sent (the bot would refuse a change)
+				for (const field of DESTINATIONS) delete json[field];
+			} else {
+				json.webhookUrl = parseWebhookUrl(settings.webhookUrl);
+				json.webhookSecret = webhookSecretPayload({
+					input: webhookSecret,
+					hadSecret: hadWebhookSecret,
+					remove: removeWebhookSecret
+				});
+				if (settings.logChannel === '') json.logChannel = null;
+				if (settings.transcriptChannel === '') json.transcriptChannel = null;
+			}
 			if (autoTag !== 'custom') json.autoTag = autoTag;
 			else if (!Array.isArray(settings.autoTag)) json.autoTag = []; // it only updates if you select (and optionally deselect) a channel
-			if (settings.logChannel === '') json.logChannel = null;
-			if (settings.transcriptChannel === '') json.transcriptChannel = null;
 			json.workingHours = workingHoursFromForm(settings.workingHours);
 			json.buttons = buttonsFromForm(settings.buttons, buttonAccess);
 			json.userLimit = Math.max(0, Math.min(100, Number(settings.userLimit) || 0));
@@ -437,16 +443,27 @@
 				{:else}
 					<Hint
 						>These roles can change settings, categories, panels and tags. They can't choose staff
-						roles, read tickets or statistics here, or export, import or reset the server.</Hint
+						roles, change where transcripts, logs and webhook events go, read tickets or statistics
+						here, or export, import or reset the server.</Hint
 					>
 				{/if}
 			</label>
 		</Section>
 
 		<Section id="channels" title="Channels" icon="fa-solid fa-hashtag">
+			{#if viaDashboardRole}
+				<p class="text-sm text-gray-500 dark:text-slate-400" data-testid="destinations-locked">
+					<i class="fa-solid fa-lock mr-1"></i>Only members with Manage Server can change the log
+					and transcript settings, because they decide where every ticket goes.
+				</p>
+			{/if}
 			<label class="font-medium">
 				Log channel
-				<select class="input form-multiselect" bind:value={settings.logChannel}>
+				<select
+					class="input form-multiselect"
+					disabled={viaDashboardRole}
+					bind:value={settings.logChannel}
+				>
 					<option value="">None</option>
 					{#each channels as channel}
 						<option value={channel.id}>#{channel.name}</option>
@@ -463,6 +480,7 @@
 								<input
 									type="checkbox"
 									class="form-checkbox"
+									disabled={viaDashboardRole}
 									checked={!settings.logExclude.includes(event)}
 									onchange={(e) => {
 										settings.logExclude = e.currentTarget.checked
@@ -481,7 +499,11 @@
 			{/if}
 			<label class="font-medium">
 				Transcript channel
-				<select class="input form-multiselect" bind:value={settings.transcriptChannel}>
+				<select
+					class="input form-multiselect"
+					disabled={viaDashboardRole}
+					bind:value={settings.transcriptChannel}
+				>
 					<option value="">None</option>
 					{#each channels as channel}
 						<option value={channel.id}>#{channel.name}</option>
@@ -496,6 +518,7 @@
 					type="checkbox"
 					id="transcriptDm"
 					class="form-checkbox mt-1"
+					disabled={viaDashboardRole}
 					bind:checked={settings.transcriptDm}
 				/>
 				<span>
@@ -537,14 +560,21 @@
 			icon="fa-solid fa-plug"
 			description="The bot sends a JSON POST here when a ticket is opened or closed."
 		>
+			{#if viaDashboardRole}
+				<p class="text-sm text-gray-500 dark:text-slate-400" data-testid="webhook-locked">
+					<i class="fa-solid fa-lock mr-1"></i>Only members with Manage Server can change the
+					webhook, because the bot sends it the details of every ticket.
+				</p>
+			{/if}
 			<label class="font-medium">
 				URL
 				<input
 					type="url"
 					inputmode="url"
-					placeholder="https://example.com/tickets"
+					placeholder={viaDashboardRole ? 'None' : 'https://example.com/tickets'}
 					autocomplete="off"
 					class="input form-input"
+					disabled={viaDashboardRole}
 					bind:value={settings.webhookUrl}
 				/>
 				<Hint>Must be HTTPS. Leave blank to turn webhooks off.</Hint>
@@ -554,8 +584,14 @@
 				<input
 					type="password"
 					autocomplete="new-password"
-					placeholder={hadWebhookSecret ? 'Saved (hidden). Type to replace it' : 'Optional'}
-					disabled={removeWebhookSecret}
+					placeholder={hadWebhookSecret
+						? viaDashboardRole
+							? 'Saved (hidden)'
+							: 'Saved (hidden). Type to replace it'
+						: viaDashboardRole
+							? 'None'
+							: 'Optional'}
+					disabled={removeWebhookSecret || viaDashboardRole}
 					class="input form-input"
 					bind:value={webhookSecret}
 				/>
@@ -563,7 +599,7 @@
 					>With a secret, the body is signed with HMAC-SHA256 in the X-Signature-256 header.</Hint
 				>
 			</label>
-			{#if hadWebhookSecret}
+			{#if hadWebhookSecret && !viaDashboardRole}
 				<label for="removeWebhookSecret" class="flex items-center gap-3 text-base">
 					<input
 						type="checkbox"
