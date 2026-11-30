@@ -67,12 +67,33 @@
 	let source;
 	let paused = $state(null); // null, 'replaced' or 'revoked'
 
+	// the stream only sends what happens while it's open, so after a gap (another tab had the stream, or the
+	// connection dropped and EventSource reconnected) the newest messages are fetched again
+	let connected = false;
+	async function catchUp() {
+		try {
+			const nearEnd = list && list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+			const result = await getMessages(fetch, guildId, ticket.id);
+			Object.assign(refs.users, result.users ?? {});
+			addAuthors(refs.users, result.messages);
+			for (const message of result.messages ?? []) messages = upsertMessage(messages, message);
+			if (nearEnd) scrollToEnd();
+		} catch {
+			// new messages still arrive live; a reload shows the rest
+		}
+	}
+
 	function connect() {
 		source?.close();
 		paused = null;
 		source = new EventSource(eventsUrl(guildId, ticket.id), { withCredentials: true });
 		source.onopen = () => (live = true);
 		source.onerror = () => (live = false); // EventSource reconnects by itself
+		// sent each time the stream (re)connects
+		source.addEventListener('ready', () => {
+			if (connected) catchUp();
+			connected = true;
+		});
 		source.addEventListener('message', (e) => {
 			const nearEnd = list && list.scrollHeight - list.scrollTop - list.clientHeight < 120;
 			const message = JSON.parse(e.data);

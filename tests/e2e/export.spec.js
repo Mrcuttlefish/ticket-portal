@@ -69,6 +69,12 @@ test('an export zip is read in the browser before importing', async ({ page, req
 	await input.setInputFiles({ name: 'export.zip', mimeType: 'application/zip', buffer });
 	await expect(page.getByText('Version 5.0.2')).toBeVisible();
 	await expect(page.getByText("doesn't appear to be a valid export")).toHaveCount(0);
+	const exportedAt = await page.evaluate(() =>
+		new Intl.DateTimeFormat('default', { dateStyle: 'long', timeStyle: 'long' }).format(
+			new Date('2026-11-14T12:00:00.000Z')
+		)
+	);
+	await expect(dialog.getByText(exportedAt)).toBeVisible();
 
 	await input.setInputFiles({
 		name: 'bad.zip',
@@ -76,6 +82,8 @@ test('an export zip is read in the browser before importing', async ({ page, req
 		buffer: Buffer.from('nope')
 	});
 	await expect(page.getByText("doesn't appear to be a valid export")).toBeVisible();
+	// the previous file's date isn't shown for this one
+	await expect(dialog.getByText(exportedAt)).toHaveCount(0);
 	expect(issues.errors).toEqual([]);
 	expect(issues.csp).toEqual([]);
 });

@@ -43,16 +43,19 @@
 								{new Intl.DateTimeFormat('default').format(new Date(category.createdAt))}
 							</p>
 						{/if}
-						<p>
-							<i class="fa-solid fa-clock mr-2"></i>
-							{category.stats.avgResponseTime}
-							response
-						</p>
-						<p>
-							<i class="fa-solid fa-square-check mr-2"></i>
-							{category.stats.avgResolutionTime}
-							resolution
-						</p>
+						<!-- dashboard roles (settings only) don't get statistics -->
+						{#if category.stats}
+							<p>
+								<i class="fa-solid fa-clock mr-2"></i>
+								{category.stats.avgResponseTime}
+								response
+							</p>
+							<p>
+								<i class="fa-solid fa-square-check mr-2"></i>
+								{category.stats.avgResolutionTime}
+								resolution
+							</p>
+						{/if}
 					</div>
 					<div class="flex items-center gap-4">
 						<span class="text-5xl">
