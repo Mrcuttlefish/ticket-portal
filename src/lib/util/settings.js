@@ -18,6 +18,13 @@ export const DESTINATIONS = [
 ];
 
 /**
+ * Category settings that decide who's added to thread tickets and where tickets are created. In a thread ticket, a
+ * pinged role's members who can see the channel are added to it, so only Manage Server can change these (the bot
+ * refuses dashboard roles).
+ */
+export const TICKET_ACCESS = ['channelType', 'pingRoleRules', 'pingRoles', 'threadParent'];
+
+/**
  * Format a duration in milliseconds for a text input ("1h", "30m").
  * `null`/`undefined` → '' (not set); `0` → 'off' when `allowOff`.
  * @param {number | null | undefined} value

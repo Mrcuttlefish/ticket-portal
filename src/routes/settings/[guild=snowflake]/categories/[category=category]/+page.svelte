@@ -21,6 +21,7 @@
 	import DiscordPreview from '$components/settings/DiscordPreview.svelte';
 	import { closedMessagePreview, openingButtons, openingMessagePreview } from '$lib/util/preview';
 	import {
+		TICKET_ACCESS,
 		BUTTON_STYLES,
 		automationsFromForm,
 		automationsToForm,
@@ -192,6 +193,8 @@
 			json.threadParent = category.channelType === 'THREAD' ? category.threadParent || null : null;
 			if (category.channelType === 'THREAD' && !json.threadParent)
 				throw new Error('Choose the channel that thread tickets are created in.');
+			// only Manage Server can change who's pinged and where tickets go, so these aren't sent
+			if (viaDashboardRole) for (const field of TICKET_ACCESS) delete json[field];
 			json.automations = automationsFromForm(category.automations);
 
 			if (json.name.length > 30) throw new Error(`The name is too long (${json.name.length}>30).`);
@@ -437,14 +440,19 @@
 					<div>
 						<label class="font-medium">
 							Tickets are
-							<select class="input form-multiselect" bind:value={category.channelType}>
+							<select
+								class="input form-multiselect"
+								disabled={viaDashboardRole}
+								bind:value={category.channelType}
+							>
 								<option value="CHANNEL">Channels</option>
 								<option value="THREAD">Private threads in a channel</option>
 							</select>
 							<Hint
 								>Threads keep the channel list short. Staff need to see the channel, and members
 								only see their own threads. Thread tickets can't be moved with /move, and claimed
-								threads can't be hidden from other staff.</Hint
+								threads can't be hidden from other staff.{#if viaDashboardRole}
+									Only members with Manage Server can change this.{/if}</Hint
 							>
 						</label>
 					</div>
@@ -453,7 +461,12 @@
 							<label class="font-medium">
 								Thread channel
 								<Required />
-								<select class="input form-multiselect" required bind:value={category.threadParent}>
+								<select
+									class="input form-multiselect"
+									required
+									disabled={viaDashboardRole}
+									bind:value={category.threadParent}
+								>
 									<option value="" disabled>Choose a channel</option>
 									{#each textChannels as channel (channel.id)}
 										<option value={channel.id}># {channel.name}</option>
@@ -697,6 +710,7 @@
 							<select
 								multiple
 								class="input form-multiselect h-44 font-normal"
+								disabled={viaDashboardRole}
 								bind:value={category.pingRoles}
 							>
 								{#each roles as role}
@@ -707,7 +721,11 @@
 									</option>
 								{/each}
 							</select>
-							<Hint>Roles that should be pinged upon ticket creation.</Hint>
+							<Hint
+								>Roles that should be pinged upon ticket creation. In thread tickets, pinged roles
+								are added to the thread.{#if viaDashboardRole}
+									Only members with Manage Server can change this.{/if}</Hint
+							>
 						</label>
 					</div>
 				</Section>
@@ -1005,7 +1023,11 @@
 									text="Ping different roles depending on who opens the ticket. The first rule whose roles the creator has replaces the ping roles above."
 								/>
 							</p>
-							<PingRoleRules {roles} bind:value={category.pingRoleRules} />
+							<PingRoleRules
+								{roles}
+								disabled={viaDashboardRole}
+								bind:value={category.pingRoleRules}
+							/>
 						</div>
 						<div>
 							<label class="font-medium">
