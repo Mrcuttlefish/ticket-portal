@@ -94,7 +94,11 @@ test.describe('Ticket Tool parity (P3)', () => {
 		await expect(nav.getByRole('link', { name: 'History' })).toBeVisible();
 		await expect(nav.getByRole('link', { name: 'Statistics' })).toHaveCount(0);
 		await expect(page.getByLabel(/^Staff roles/)).toBeDisabled();
-		await expect(page.getByText('Only members with Manage Server can change this.')).toBeVisible();
+		await expect(
+			page.getByText(
+				'Roles that will be able to view tickets. Only members with Manage Server can change this.'
+			)
+		).toBeVisible();
 	});
 
 	test("dashboard roles: where transcripts, logs and webhook events go is read-only and isn't sent", async ({
@@ -165,6 +169,46 @@ test.describe('Ticket Tool parity (P3)', () => {
 		await expect(page.getByRole('checkbox', { name: 'Remove the saved secret' })).toBeEnabled();
 	});
 
+	test("dashboard roles: ping roles, ping rules and the ticket type are read-only and aren't sent", async ({
+		page,
+		request,
+		context,
+		baseURL,
+		issues
+	}) => {
+		await context.addCookies([{ name: 'e2e_dashboard_role', value: '1', url: baseURL }]);
+		await page.goto(`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByLabel('Tickets are')).toBeDisabled();
+		await expect(page.getByLabel(/^Ping roles/)).toBeDisabled();
+		await expect(
+			page.getByText('In thread tickets, pinged roles are added to the thread.')
+		).toBeVisible();
+		await page.getByText('More options').click();
+		await expect(page.getByText('Ping rules')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add ping rule' })).toHaveCount(0);
+
+		// the rest still saves, without the settings the bot would refuse to change (the description finds this
+		// test's request among those of tests running at the same time)
+		const description = `Saved with a dashboard role ${Date.now()}`;
+		await page.getByLabel('Description').fill(description);
+		await page.getByRole('button', { name: 'Save category' }).click();
+		await page.waitForURL(/\/categories\/?$/);
+		const requests = await (await request.get('/__requests')).json();
+		const sent = requests.find(
+			(r) =>
+				r.method === 'PATCH' &&
+				r.path.endsWith(`/categories/${CATEGORY_ID}`) &&
+				r.body?.includes(description)
+		);
+		const body = JSON.parse(sent.body);
+		expect(body.description).toBe(description);
+		for (const field of ['channelType', 'pingRoleRules', 'pingRoles', 'threadParent']) {
+			expect(body).not.toHaveProperty(field);
+		}
+		expect(issues.errors).toEqual([]);
+	});
+
 	test('dashboard roles: no ticket statistics on the overview or the categories list', async ({
 		page,
 		context,
@@ -202,6 +246,10 @@ test.describe('Ticket Tool parity (P3)', () => {
 		const nav = page.getByRole('navigation', { name: 'Server settings' });
 		await expect(nav.getByRole('link', { name: 'Statistics' })).toBeVisible();
 		await expect(page.getByLabel(/^Staff roles/)).toBeEnabled();
+		await expect(page.getByLabel('Tickets are')).toBeEnabled();
+		await expect(page.getByLabel(/^Ping roles/)).toBeEnabled();
+		await page.getByText('More options').click();
+		await expect(page.getByRole('button', { name: 'Add ping rule' })).toBeVisible();
 	});
 
 	test('tags: wildcard triggers and DMs are saved', async ({ page, request }) => {
