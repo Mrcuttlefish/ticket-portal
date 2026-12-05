@@ -2,8 +2,9 @@
 	import { base } from '$app/paths';
 	import cookie from 'cookie';
 	import ms from 'ms';
-	/** @type {{user: any, isDark: any}} */
-	let { user, theme } = $props();
+	import { avatarUrl } from '$lib/api/tickets';
+	/** @type {{user: any, theme: any, home?: string}} */
+	let { user, theme, home = base + '/settings' } = $props();
 
 	const toggle = () => {
 		document.cookie = cookie.serialize('theme', theme === 'dark' ? 'light' : 'dark', {
@@ -18,7 +19,7 @@
 <div class="my-8 rounded-xl bg-white p-4 shadow-sm dark:bg-slate-700">
 	<div class="grid grid-cols-1 gap-4 sm:mx-8 md:grid-cols-2">
 		<div>
-			<a href={base + '/settings'} class="flex justify-center md:justify-start">
+			<a href={home} class="flex justify-center md:justify-start">
 				<!-- <img src="/logo.png" class="h-8" alt="Discord Tickets" /> -->
 				<img src="/assets/wordmark-{theme}.png" class="h-8" alt="Discord Tickets" />
 			</a>
@@ -32,11 +33,7 @@
 					class="flex items-center justify-center hover:font-medium md:justify-end"
 					title="Logout"
 				>
-					<img
-						src={`https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.webp`}
-						class="h-8 rounded-full"
-						alt="Discord Tickets"
-					/>
+					<img src={avatarUrl(user)} class="h-8 rounded-full" alt="" />
 					<span class="ml-3">{user.username}</span>
 				</a>
 				<div class="ml-4">

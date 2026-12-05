@@ -30,7 +30,7 @@ test.describe('translated pages render', () => {
 	const slug = BigInt(GUILD_ID).toString(36);
 	for (const [path, text] of [
 		['/login', 'Language'],
-		[`/${slug}/tickets`, 'Log out']
+		[`/${slug}/tickets`, 'Open tickets']
 	]) {
 		test(path, async ({ page, issues }) => {
 			const response = await page.goto(path);

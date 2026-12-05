@@ -87,6 +87,52 @@ test.describe('transcript', () => {
 		await expect(page.getByText('This is the archived transcript.')).toBeVisible();
 	});
 
+	test("the bot's own messages are in the transcript", async ({ page, issues }) => {
+		await page.goto(`${ticketsPath}/${CLOSED_TICKET}`);
+		const log = page.getByRole('log', { name: 'Messages' });
+		// layout components (Components V2 opening message)
+		const opening = log.locator('[data-message-id="400000000000000008"]');
+		await expect(opening).toContainText('Tickets');
+		await expect(opening).toContainText('Bot');
+		await expect(opening.getByRole('heading', { name: 'Welcome to your ticket' })).toBeVisible();
+		await expect(opening).toContainText('Staff will be with you soon.');
+		await expect(opening.locator('strong', { hasText: 'Order number' })).toBeVisible();
+		await expect(opening).toContainText('<script>alert(2)</script> 1234');
+		await expect(opening.getByTestId('component-button')).toHaveText([/Close/, /Help centre/]);
+		// a javascript: link button is shown as text, not a link
+		await expect(opening.getByText('Help centre')).toBeVisible();
+		await expect(log.locator('a[href^="javascript:"]')).toHaveCount(0);
+		// embeds: author, fields and footer
+		const claimed = log.locator('[data-message-id="400000000000000009"]');
+		await expect(claimed.getByTestId('embed')).toContainText('Ticket claimed');
+		await expect(claimed).toContainText('Staff has claimed this ticket.');
+		await expect(claimed).toContainText('Priority');
+		await expect(claimed).toContainText('Discord Tickets');
+		expect(issues.dialogs).toEqual([]);
+		expect(issues.errors).toEqual([]);
+		expect(issues.csp).toEqual([]);
+	});
+
+	test('the portal links to transcripts like the settings pages link to tickets', async ({
+		page
+	}) => {
+		await page.goto(ticketsPath);
+		const nav = page.getByRole('navigation', { name: 'Portal' });
+		await expect(nav.getByRole('link', { name: 'Open tickets' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		await nav.getByRole('link', { name: 'Transcripts' }).click();
+		await expect(page).toHaveURL(/status=closed/);
+		await expect(page.getByRole('heading', { name: 'Transcripts', level: 1 })).toBeVisible();
+		await expect(nav.getByRole('link', { name: 'Transcripts' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		// staff without Manage Server don't get a settings link
+		await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+	});
+
 	test('anonymous staff and the close reason are shown', async ({ page }) => {
 		await page.goto(`${ticketsPath}/${CLOSED_TICKET}`);
 		const log = page.getByRole('log', { name: 'Messages' });

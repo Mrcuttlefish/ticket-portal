@@ -1,10 +1,24 @@
 <script>
 	import { page } from '$app/stores';
+	import TopBar from '$components/TopBar.svelte';
 	/** @type {{data: import('./$types').LayoutData, children?: import('svelte').Snippet}} */
 	let { data, children } = $props();
 
-	const { guild, user } = data;
+	// the same frame as the settings pages (settings/+layout.svelte and settings/[guild]/+layout.svelte)
+	const { guild, user, theme } = data;
 	const ticketsHref = `/${$page.params.guild}/tickets`;
+	const status = $derived($page.url.searchParams.get('status') ?? 'open');
+	const onList = $derived($page.url.pathname === ticketsHref);
+	const tabs = [
+		{ status: 'open', href: ticketsHref, label: 'Open tickets', icon: 'fa-solid fa-ticket' },
+		{
+			status: 'closed',
+			href: `${ticketsHref}?status=closed`,
+			label: 'Transcripts',
+			icon: 'fa-solid fa-box-archive'
+		}
+	];
+	const active = (tab) => onList && status === tab.status;
 </script>
 
 <svelte:head>
@@ -13,51 +27,55 @@
 	{/if}
 </svelte:head>
 
-<header
-	class="border-b border-dgrey-300 bg-white/70 backdrop-blur dark:border-dgrey-700 dark:bg-dgrey-900/70"
+<div
+	class="absolute h-max min-h-screen w-full bg-gray-200 text-gray-800 dark:bg-slate-900 dark:text-slate-300"
 >
-	<nav
-		class="container mx-auto flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3"
-		aria-label="Portal"
-	>
-		<a href={ticketsHref} class="flex items-center gap-3 font-semibold">
-			{#if guild.logo}
-				<img src={guild.logo} alt="" class="h-8 w-8 rounded-full" />
-			{:else}
-				<span
-					class="flex h-8 w-8 items-center justify-center rounded-full bg-blurple text-sm font-bold text-white"
-					aria-hidden="true">{guild.name.slice(0, 1)}</span
-				>
-			{/if}
-			<span>{guild.name}</span>
-		</a>
-		<div class="flex grow items-center gap-4 text-sm">
-			<a
-				href={ticketsHref}
-				class="rounded-md px-2 py-1 transition hover:bg-dgrey-200 dark:hover:bg-dgrey-800"
-				aria-current={$page.url.pathname.startsWith(ticketsHref) ? 'page' : undefined}
+	<div class="m-2 sm:m-6 lg:m-12">
+		<div class="mx-auto max-w-7xl">
+			<TopBar {user} {theme} home="/" />
+			<nav
+				aria-label="Portal"
+				class="mb-6 flex items-center gap-1 overflow-x-auto rounded-xl bg-white p-1.5 shadow-sm dark:bg-slate-800"
 			>
-				<i class="fa-solid fa-ticket"></i>
-				Tickets
-			</a>
-			{#if guild.privilegeLevel >= 2}
-				<a
-					href={`/settings/${guild.id}`}
-					data-sveltekit-reload
-					class="rounded-md px-2 py-1 transition hover:bg-dgrey-200 dark:hover:bg-dgrey-800"
-				>
-					<i class="fa-solid fa-gear"></i>
-					Settings
+				<a href={ticketsHref} class="mr-2 flex shrink-0 items-center gap-2 px-2 font-semibold">
+					{#if guild.logo}
+						<img src={guild.logo} alt="" class="h-6 w-6 rounded-full" />
+					{:else}
+						<span
+							class="flex h-6 w-6 items-center justify-center rounded-full bg-blurple text-xs font-bold text-white"
+							aria-hidden="true">{guild.name.slice(0, 1)}</span
+						>
+					{/if}
+					<span class="max-w-40 truncate">{guild.name}</span>
 				</a>
-			{/if}
+				{#each tabs as tab}
+					<a
+						href={tab.href}
+						aria-current={active(tab) ? 'page' : undefined}
+						class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition {active(
+							tab
+						)
+							? 'bg-blurple text-white'
+							: 'text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700'}"
+					>
+						<i class={tab.icon}></i>
+						{tab.label}
+					</a>
+				{/each}
+				{#if guild.privilegeLevel >= 2}
+					<a
+						href={`/settings/${guild.id}`}
+						data-sveltekit-reload
+						class="ml-auto flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700"
+					>
+						<i class="fa-solid fa-gear"></i>
+						Settings
+					</a>
+				{/if}
+			</nav>
+			<main>
+				{@render children?.()}
+			</main>
 		</div>
-		<div class="flex items-center gap-3 text-sm">
-			<span class="hidden text-gray-500 dark:text-gray-400 sm:inline">{user?.username}</span>
-			<a href="/auth/logout" class="rounded-md px-2 py-1 transition hover:text-blurple">Log out</a>
-		</div>
-	</nav>
-</header>
-
-<main class="container mx-auto px-4 py-6">
-	{@render children?.()}
-</main>
+	</div>
+</div>
