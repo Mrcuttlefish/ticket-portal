@@ -142,3 +142,45 @@ export function addAuthors(users, messages) {
 
 /** Name to show for a user record or message author. */
 export const displayName = (u) => u?.displayName || u?.username || 'Unknown user';
+
+const DEFAULT_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
+
+/** Discord's default avatar for a user ID (the new username system's formula). */
+export function defaultAvatar(id) {
+	try {
+		return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(id) >> 22n) % 6n)}.png`;
+	} catch {
+		return DEFAULT_AVATAR;
+	}
+}
+
+/**
+ * Avatar URL for a message author or user record. The bot archives avatar hashes, not URLs, so a hash is turned
+ * into a CDN URL (a server avatar hash 404s on that URL; the page falls back to the default avatar).
+ * @param {{ id?: string, avatar?: string | null } | null | undefined} user
+ */
+export function avatarUrl(user) {
+	const avatar = user?.avatar;
+	if (typeof avatar === 'string') {
+		if (/^https:\/\/cdn\.discordapp\.com\//.test(avatar)) return avatar;
+		if (/^(a_)?[0-9a-f]{32}$/.test(avatar) && /^\d{17,20}$/.test(user?.id ?? '')) {
+			return `https://cdn.discordapp.com/avatars/${user.id}/${avatar}.${avatar.startsWith('a_') ? 'gif' : 'png'}?size=80`;
+		}
+	}
+	return /^\d{17,20}$/.test(user?.id ?? '') ? defaultAvatar(user.id) : DEFAULT_AVATAR;
+}
+
+/** `attachment://name` points at one of the message's attachments. */
+export function resolveMedia(url, attachments = []) {
+	if (typeof url !== 'string') return null;
+	if (url.startsWith('attachment://')) {
+		const name = url.slice('attachment://'.length);
+		const a = attachments.find((a) => a.name === name);
+		return a && !a.expired ? a.url : null;
+	}
+	return url;
+}
+
+/** Embed and container colours are integers. */
+export const hexColour = (n, fallback = '#5865f2') =>
+	Number.isFinite(n) ? `#${Number(n).toString(16).padStart(6, '0')}` : fallback;

@@ -197,6 +197,15 @@ const author = (id, extra = {}) => ({
 	...extra
 });
 
+const botAuthor = {
+	id: client.id,
+	username: 'tickets',
+	displayName: 'Tickets',
+	avatar: null,
+	bot: true,
+	roleColour: null
+};
+
 export const portalMessages = () => ({
 	[OPEN_TICKET]: [
 		{
@@ -248,6 +257,87 @@ export const portalMessages = () => ({
 		}
 	],
 	[CLOSED_TICKET]: [
+		// the bot's opening message with layout components (Components V2): no content or embeds
+		{
+			id: '400000000000000008',
+			author: botAuthor,
+			content: '',
+			embeds: [],
+			components: [
+				{
+					type: 'container',
+					accentColor: 0x5865f2,
+					spoiler: false,
+					items: [
+						{
+							type: 'section',
+							items: [
+								{ type: 'text', content: '## Welcome to your ticket\nStaff will be with you soon.' }
+							],
+							accessory: {
+								type: 'thumbnail',
+								url: 'https://cdn.discordapp.com/embed/avatars/1.png',
+								description: null
+							}
+						},
+						{ type: 'separator', divider: true, spacing: 'small' },
+						{ type: 'text', content: '**Order number**\n<script>alert(2)</script> 1234' }
+					]
+				},
+				{
+					type: 'row',
+					items: [
+						{
+							type: 'button',
+							label: 'Close',
+							style: 4,
+							disabled: false,
+							emoji: { name: '🔒', id: null, animated: false },
+							url: null
+						},
+						{
+							type: 'button',
+							label: 'Help centre',
+							style: 5,
+							disabled: false,
+							emoji: null,
+							url: 'javascript:alert(3)'
+						}
+					]
+				}
+			],
+			attachments: [],
+			createdAt: '2026-10-01T10:00:30.000Z',
+			editedAt: null,
+			deleted: false,
+			viaWeb: false
+		},
+		// a bot message with an embed (what the bot sends without Components V2)
+		{
+			id: '400000000000000009',
+			author: botAuthor,
+			content: '',
+			embeds: [
+				{
+					author: { name: 'Ticket claimed', iconURL: null, url: null },
+					color: 0x2ecc71,
+					description: 'Staff has claimed this ticket.',
+					fields: [{ name: 'Priority', value: 'High', inline: true }],
+					footer: { text: 'Discord Tickets', iconURL: null },
+					image: null,
+					thumbnail: null,
+					timestamp: null,
+					title: null,
+					url: null
+				}
+			],
+			components: [],
+			attachments: [],
+			createdAt: '2026-10-01T10:00:40.000Z',
+			editedAt: null,
+			deleted: false,
+			viaWeb: false
+		},
 		{
 			id: '400000000000000010',
 			author: author(user.id),

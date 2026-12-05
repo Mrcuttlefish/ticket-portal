@@ -14,7 +14,7 @@
 </script>
 
 <div
-	class="absolute h-max min-h-screen w-full bg-dgrey-100 text-dgrey-600 dark:bg-dgrey-800 dark:text-dgrey-300"
+	class="absolute h-max min-h-screen w-full bg-gray-200 text-gray-800 dark:bg-slate-900 dark:text-slate-300"
 >
 	<!-- <Modals>
 		{#snippet backdrop({ close })}

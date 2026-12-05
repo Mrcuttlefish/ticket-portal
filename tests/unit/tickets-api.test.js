@@ -121,3 +121,35 @@ test('addAuthors names people from messages and knows the anonymous Staff user',
 	assert.equal(users['2'].displayName, 'Helper');
 	assert.equal(users['0'].displayName, 'Staff');
 });
+
+test('avatarUrl turns archived hashes into CDN URLs and falls back to the default avatar', async () => {
+	const { avatarUrl, defaultAvatar } = await import('../../src/lib/api/tickets.js');
+	const id = '319467558166069248';
+	assert.equal(
+		avatarUrl({ id, avatar: '0123456789abcdef0123456789abcdef' }),
+		`https://cdn.discordapp.com/avatars/${id}/0123456789abcdef0123456789abcdef.png?size=80`
+	);
+	assert.match(avatarUrl({ id, avatar: 'a_0123456789abcdef0123456789abcdef' }), /\.gif\?size=80$/);
+	assert.equal(avatarUrl({ id, avatar: null }), defaultAvatar(id));
+	assert.equal(avatarUrl({ id, avatar: 'javascript:alert(1)' }), defaultAvatar(id));
+	assert.equal(
+		avatarUrl({ avatar: 'https://cdn.discordapp.com/embed/avatars/0.png' }),
+		'https://cdn.discordapp.com/embed/avatars/0.png'
+	);
+	assert.equal(avatarUrl(null), 'https://cdn.discordapp.com/embed/avatars/0.png');
+	assert.match(defaultAvatar(id), /^https:\/\/cdn\.discordapp\.com\/embed\/avatars\/[0-5]\.png$/);
+});
+
+test('resolveMedia maps attachment:// to the message attachments', async () => {
+	const { resolveMedia, hexColour } = await import('../../src/lib/api/tickets.js');
+	const attachments = [
+		{ name: 'a.png', url: 'https://cdn.discordapp.com/a.png' },
+		{ name: 'b.png', url: 'https://cdn.discordapp.com/b.png', expired: true }
+	];
+	assert.equal(resolveMedia('attachment://a.png', attachments), 'https://cdn.discordapp.com/a.png');
+	assert.equal(resolveMedia('attachment://b.png', attachments), null);
+	assert.equal(resolveMedia('attachment://c.png', attachments), null);
+	assert.equal(resolveMedia(null), null);
+	assert.equal(hexColour(0x5865f2), '#5865f2');
+	assert.equal(hexColour(null, 'transparent'), 'transparent');
+});
