@@ -6,18 +6,19 @@ export async function load({ fetch, params }) {
 	let body;
 	if (params.category === 'new') {
 		body = {
-			channelName: '',
+			channelName: 'ticket-{num}',
 			anonymous: false,
 			suggestTags: false,
 			claiming: false,
 			description: '',
 			discordCategory: 'new',
 			enableFeedback: false,
-			emoji: '',
+			emoji: '🎫',
 			image: '',
 			memberLimit: 1,
 			name: '',
-			openingMessage: '',
+			openingMessage:
+				'Hi {username}, thanks for opening a ticket. Please tell us what you need, and staff will reply soon.',
 			pingRoles: [],
 			questions: [],
 			ratelimit: null,

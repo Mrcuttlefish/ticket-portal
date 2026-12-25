@@ -1,15 +1,17 @@
-<!-- @migration-task Error while migrating Svelte code: Cannot reassign or bind to each block argument in runes mode. Use the array and index variables instead (e.g. `array[i] = value` instead of `entry = value`) -->
 <script>
 	import { preventDefault } from 'svelte/legacy';
 
 	import { page } from '$app/stores';
 	import ErrorBox from '$components/ErrorBox.svelte';
 	import TagInputs from '$components/TagInputs.svelte';
+	import PageHeader from '$components/settings/PageHeader.svelte';
+	import Section from '$components/settings/Section.svelte';
 	import { toasts, ToastContainer, BootstrapToast } from 'svelte-toasts';
 	import { tagsState as tS } from '$components/state.svelte';
 	/** @type {{data: import('./$types').PageData}} */
 	let { data } = $props();
 
+	const base = `/settings/${$page.params.guild}`;
 	const url = `/api/admin/guilds/${$page.params.guild}/tags`;
 	let { tags } = data;
 	tS.tags = tags;
@@ -19,18 +21,19 @@
 	let touch = $state({
 		autoDm: false,
 		content: null,
-		matchType: 'REGEX',
+		matchType: 'WILDCARD',
 		name: null,
 		regex: null
 	});
 	let expanded = $state(null);
 	let search = $state('');
+	let creating = $state(tags.length === 0);
 
 	const filter = (value) => {
-		shown = tS.tags.filter((t) => {
-			const regex = new RegExp(value.replace(/(?=\W)/g, '\\'), 'i');
-			return regex.test(t.name) || regex.test(t.regex ?? '') || regex.test(t.content);
-		});
+		const text = value.trim().toLowerCase();
+		shown = tS.tags.filter((t) =>
+			[t.name, t.regex, t.content].some((field) => (field ?? '').toLowerCase().includes(text))
+		);
 	};
 
 	const create = async () => {
@@ -53,11 +56,12 @@
 				throw body;
 			} else {
 				tS.tags.push(body);
+				creating = false;
 				filter(search);
 				touch = {
 					autoDm: false,
 					content: null,
-					matchType: 'REGEX',
+					matchType: 'WILDCARD',
 					name: null,
 					regex: null
 				};
@@ -121,14 +125,14 @@
 		}
 	};
 
-	const del = async (id) => {
+	const del = async ({ id, name }) => {
+		if (!confirm(`Delete the tag "${name}"? This can't be undone.`)) return;
 		try {
 			error = null;
 			loading = true;
 
 			const response = await fetch(`${url}/${id}`, { method: 'DELETE' });
 			const body = await response.json();
-			console.log(body);
 			if (!response.ok) {
 				throw body;
 			} else {
@@ -156,112 +160,143 @@
 	};
 </script>
 
-<div class="mx-auto mb-6 max-w-5xl px-4">
-	<h1 class="text-3xl font-bold">Tags</h1>
-	<p class="text-gray-500 dark:text-slate-400">
-		Saved responses staff can send with <span class="font-mono">/tag</span>.
-		<a
-			href="https://discordtickets.app/configuration/tags"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="text-blurple hover:underline">Documentation</a
-		>
-	</p>
-</div>
-{#if error}
-	<ErrorBox {error} />
-{/if}
-<div class="m-2 mx-auto flex max-w-5xl flex-col-reverse gap-12 md:mt-8 lg:flex-row">
-	<div class="w-full">
-		<div class="grid grid-cols-1 gap-4">
-			<div>
-				<input
-					type="text"
-					class="input form-input"
-					placeholder="Search"
-					bind:value={search}
-					oninput={(event) => filter(event.target.value)}
-				/>
-			</div>
-			{#each shown as tag, i}
-				<div class="rounded-xl bg-white p-4 shadow-sm dark:bg-slate-700">
-					<span class="text-lg font-semibold">{tag.name}</span>
-					{#if tag.preventedCount}
-						<span
-							class="ml-2 rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-semibold text-green-700 dark:text-green-400"
-							title="Members who saw this tag as a suggestion and didn't open a ticket"
-							>Prevented {tag.preventedCount}
-							{tag.preventedCount === 1 ? 'ticket' : 'tickets'}</span
-						>
-					{/if}
-					<p
-						class="cursor-pointer select-none text-gray-500 transition duration-300 hover:text-blurple dark:text-slate-400 dark:hover:text-blurple"
-						onclick={() => (expanded = expanded === tag.id ? null : tag.id)}
-					>
-						<i
-							class="fa-solid {expanded === tag.id
-								? 'fa-angle-up'
-								: 'fa-angle-down'} float-right text-xl"
-						></i>
-						<span class="text-sm"> Click to {expanded === tag.id ? 'collapse' : 'expand'}</span>
-					</p>
-					{#if expanded === tag.id}
-						<div class="m-2">
-							<form onsubmit={preventDefault(() => save(tag))} id={tag.id} name={tag.name}>
-								<TagInputs bind:tag={tS.tags[i]} />
-							</form>
-							<div class="mt-4 flex flex-grow gap-4">
-								<button
-									type="button"
-									disabled={loading}
-									class="flex-1 rounded-lg bg-red-300 p-2 px-5 font-medium transition duration-300 hover:bg-red-500 hover:text-white disabled:cursor-not-allowed dark:bg-red-500/75 dark:hover:bg-red-500 dark:hover:text-white"
-									onclick={() => del(tag.id)}
-								>
-									{#if loading}
-										<i class="fa-solid fa-spinner animate-spin"></i>
-									{:else}
-										<i class="fa-solid fa-trash"></i>
-									{/if}
-									Delete
-								</button>
-								<button
-									type="submit"
-									for={tag.id}
-									form={tag.id}
-									disabled={loading}
-									class="flex-1 rounded-lg bg-green-300 p-2 px-5 font-medium transition duration-300 hover:bg-green-500 hover:text-white disabled:cursor-not-allowed dark:bg-green-500/75 dark:hover:bg-green-500 dark:hover:text-white"
-								>
-									{#if loading}
-										<i class="fa-solid fa-spinner animate-spin"></i>
-									{/if}
-									Save
-								</button>
-							</div>
-						</div>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	</div>
-	<div class="w-full">
-		<div class="rounded-xl bg-white p-4 shadow-sm dark:bg-slate-700">
-			<h3 class="text-center text-xl font-bold">Create a tag</h3>
-			<form onsubmit={preventDefault(() => create())} class="my-4 text-lg">
-				<div class="grid grid-cols-1 gap-2">
+<svelte:head>
+	<title>Tags - {data.guild?.name ?? 'Discord Tickets'}</title>
+</svelte:head>
+
+<div class="mx-auto max-w-5xl">
+	<PageHeader title="Tags" help="{base}/help">
+		{#snippet actions()}
+			{#if !creating}
+				<button
+					type="button"
+					class="rounded-lg bg-blurple px-4 py-2 font-medium text-white transition duration-300 hover:bg-blurple/80"
+					onclick={() => (creating = true)}
+				>
+					<i class="fa-solid fa-circle-plus mr-1"></i>
+					Create a tag
+				</button>
+			{/if}
+		{/snippet}
+		Saved answers. Staff send them with <span class="font-mono">/tag</span>, and the bot can send
+		them by itself when a message matches.
+	</PageHeader>
+	{#if error}
+		<ErrorBox {error} />
+	{/if}
+	{#if creating}
+		<div class="mb-6">
+			<Section id="create" title="New tag" icon="fa-solid fa-tag">
+				<form onsubmit={preventDefault(() => create())} class="flex flex-col gap-4">
 					<TagInputs bind:tag={touch} />
-					<button
-						type="submit"
-						disabled={loading}
-						class="mt-4 rounded-lg bg-green-300 p-2 px-5 font-medium transition duration-300 hover:bg-green-500 hover:text-white disabled:cursor-not-allowed dark:bg-green-500/75 dark:hover:bg-green-500 dark:hover:text-white"
-					>
-						{#if loading}
-							<i class="fa-solid fa-spinner animate-spin"></i>
+					<div class="flex justify-end gap-3">
+						{#if tS.tags.length > 0}
+							<button
+								type="button"
+								class="rounded-lg px-5 py-2 font-medium transition duration-300 hover:bg-gray-200 dark:hover:bg-slate-600"
+								onclick={() => (creating = false)}
+							>
+								Cancel
+							</button>
 						{/if}
-						Create
-					</button>
-				</div>
-			</form>
+						<button
+							type="submit"
+							disabled={loading}
+							class="rounded-lg bg-green-500 px-5 py-2 font-medium text-white transition duration-300 hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-60"
+						>
+							{#if loading}
+								<i class="fa-solid fa-spinner animate-spin"></i>
+							{/if}
+							Create
+						</button>
+					</div>
+				</form>
+			</Section>
 		</div>
+	{/if}
+	{#if tS.tags.length > 0}
+		<input
+			type="search"
+			class="input form-input mb-3 bg-white dark:bg-slate-700"
+			placeholder="Search tags"
+			aria-label="Search tags"
+			bind:value={search}
+			oninput={(event) => filter(event.target.value)}
+		/>
+		{#if shown.length === 0}
+			<p class="py-4 text-center text-gray-500 dark:text-slate-400">No tags match your search.</p>
+		{/if}
+	{/if}
+	<div class="flex flex-col gap-3">
+		{#each shown as tag (tag.id)}
+			<div class="rounded-xl bg-white shadow-sm dark:bg-slate-700">
+				<button
+					type="button"
+					class="flex w-full items-center justify-between gap-4 rounded-xl p-4 text-left"
+					aria-expanded={expanded === tag.id}
+					onclick={() => (expanded = expanded === tag.id ? null : tag.id)}
+				>
+					<span class="min-w-0">
+						<span class="flex flex-wrap items-center gap-2">
+							<span class="text-lg font-semibold">{tag.name}</span>
+							{#if tag.regex}
+								<span
+									class="rounded-full bg-blurple/10 px-2 py-0.5 text-xs font-semibold text-blurple dark:bg-blurple/30 dark:text-slate-200"
+									>Automatic</span
+								>
+							{/if}
+							{#if tag.preventedCount}
+								<span
+									class="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-semibold text-green-700 dark:text-green-400"
+									title="Members who saw this tag as a suggestion and didn't open a ticket"
+									>Prevented {tag.preventedCount}
+									{tag.preventedCount === 1 ? 'ticket' : 'tickets'}</span
+								>
+							{/if}
+						</span>
+						<span class="block truncate text-sm text-gray-500 dark:text-slate-400"
+							>{tag.content}</span
+						>
+					</span>
+					<i
+						class="fa-solid fa-chevron-down text-gray-500 transition dark:text-slate-400 {expanded ===
+						tag.id
+							? 'rotate-180'
+							: ''}"
+					></i>
+				</button>
+				{#if expanded === tag.id}
+					<form
+						onsubmit={preventDefault(() => save(tag))}
+						id={tag.id}
+						class="flex flex-col gap-4 px-4 pb-4"
+					>
+						<TagInputs bind:tag={tS.tags[tS.tags.findIndex((t) => t.id === tag.id)]} />
+						<div class="flex justify-between gap-3">
+							<button
+								type="button"
+								disabled={loading}
+								class="rounded-lg px-4 py-2 font-medium text-red-600 transition duration-300 hover:bg-red-500/10 disabled:cursor-not-allowed dark:text-red-400"
+								onclick={() => del(tag)}
+							>
+								<i class="fa-solid fa-trash"></i>
+								Delete
+							</button>
+							<button
+								type="submit"
+								disabled={loading}
+								class="rounded-lg bg-green-500 px-5 py-2 font-medium text-white transition duration-300 hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-60"
+							>
+								{#if loading}
+									<i class="fa-solid fa-spinner animate-spin"></i>
+								{/if}
+								Save
+							</button>
+						</div>
+					</form>
+				{/if}
+			</div>
+		{/each}
 	</div>
 </div>
 

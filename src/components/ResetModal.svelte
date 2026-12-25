@@ -11,14 +11,21 @@
 	onBeforeClose(() => allowClose);
 
 	let loading = $state(false);
+	let typed = $state('');
+	let error = $state('');
 
 	async function reset() {
-		const confirmed = confirm('Are you sure you want to reset this server?');
-		if (!confirmed) return;
+		if (typed.trim() !== guild.name.trim()) return;
+		error = '';
 		loading = true;
-		await fetch(`/api/admin/guilds/${$page.params.guild}`, {
+		const response = await fetch(`/api/admin/guilds/${$page.params.guild}`, {
 			method: 'DELETE'
-		});
+		}).catch(() => null);
+		if (!response?.ok) {
+			loading = false;
+			error = "The server couldn't be reset. Nothing was deleted.";
+			return;
+		}
 		window.location = window.location;
 	}
 </script>
@@ -35,9 +42,11 @@
 			<div class="m-2 flex flex-col gap-6 sm:m-4">
 				<div class="text-center">
 					<h2 class="text-2xl font-bold">Reset</h2>
-					<!-- <h4 class="text-lg font-semibold leading-tight text-slate-500 dark:text-slate-400">
-						Manage your server data
-					</h4> -->
+					<p class="mt-1">
+						This deletes all settings, categories, tags and tickets in
+						<span class="font-semibold">{guild.name}</span>, including saved messages. It can't be
+						undone.
+					</p>
 				</div>
 
 				{#if canManageData(guild, $page.data.user)}
@@ -47,18 +56,26 @@
 						<div class="flex items-center gap-8">
 							<i class="fa-solid fa-triangle-exclamation text-5xl"></i>
 							<div>
-								<p class="text-lg font-bold">
-									ALL SETTINGS AND TICKETS, INCLUDING ARCHIVED MESSAGES WILL BE DELETED!
-								</p>
-								<p>Do you want to export a backup first?</p>
+								<p class="text-lg font-bold">Do you want to export a backup first?</p>
 							</div>
 						</div>
 					</ExportButton>
 				{/if}
+				<label class="font-medium">
+					Type the server's name to confirm
+					<input
+						type="text"
+						class="input form-input"
+						autocomplete="off"
+						placeholder={guild.name}
+						bind:value={typed}
+					/>
+				</label>
+				{#if error}<p role="alert" class="text-red-600 dark:text-red-400">{error}</p>{/if}
 				<div class="text-center">
 					<button
 						type="button"
-						disabled={loading}
+						disabled={loading || typed.trim() !== guild.name.trim()}
 						class="rounded-lg bg-red-500 p-2 px-5 font-semibold text-white duration-300 hover:bg-red-500/25 hover:text-red-500 disabled:cursor-not-allowed disabled:bg-red-500/25"
 						onclick={reset}
 					>

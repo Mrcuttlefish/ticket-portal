@@ -32,6 +32,10 @@
 		@apply bg-blurple/10 dark:bg-blurple/10;
 	}
 
+	.highlight {
+		@apply ring-2 ring-blurple ring-offset-8 ring-offset-white transition dark:ring-offset-slate-700;
+	}
+
 	.marked {
 		@apply inline-block;
 	}

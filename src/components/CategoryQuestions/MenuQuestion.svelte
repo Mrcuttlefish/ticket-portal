@@ -2,6 +2,7 @@
 	import { modals } from 'svelte-modals';
 	import OptionsModal from './OptionsModal.svelte';
 	import Required from '../Required.svelte';
+	import Hint from '../settings/Hint.svelte';
 	/** @type {{question: any}} */
 	let { question = $bindable() } = $props();
 
@@ -15,12 +16,8 @@
 
 <div>
 	<label class="font-medium">
-		Label
+		Question
 		<Required />
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The title of the question"
-		></i>
 		<input
 			type="text"
 			class="input form-input text-sm"
@@ -28,15 +25,12 @@
 			maxlength="45"
 			bind:value={question.label}
 		/>
+		<Hint>What members are asked. 45 characters at most.</Hint>
 	</label>
 </div>
 <div>
 	<label class="font-medium">
 		Most choices
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The most options a member can pick"
-		></i>
 		<input
 			type="number"
 			class="input form-input text-sm"
@@ -45,15 +39,12 @@
 			max="25"
 			bind:value={question.maxLength}
 		/>
+		<Hint>The most options a member can pick.</Hint>
 	</label>
 </div>
 <div>
 	<label class="font-medium">
 		Fewest choices
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The fewest options a member must pick (when the question is required)"
-		></i>
 		<input
 			type="number"
 			class="input form-input text-sm"
@@ -63,26 +54,20 @@
 			max="25"
 			bind:value={question.minLength}
 		/>
+		<Hint>The fewest options a member must pick, if the question is required.</Hint>
 	</label>
 </div>
 <div>
 	<label class="font-medium">
 		Required
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="When off, members can leave this menu empty"
-		></i>
 		<input type="checkbox" class="form-checkbox" bind:checked={question.required} />
+		<Hint>When off, members can skip this question.</Hint>
 	</label>
 </div>
 <div>
 	<div class="font-medium">
 		Options ({question.options?.length ?? 0}/25)
 		<Required />
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The options that members can choose from"
-		></i>
 		<button
 			type="button"
 			class="rounded-lg px-2 font-medium text-yellow-500 transition duration-300 hover:text-yellow-300 disabled:cursor-not-allowed dark:text-yellow-500 dark:hover:text-yellow-500/50"
@@ -104,16 +89,13 @@
 	<div>
 		<label class="font-medium">
 			Placeholder
-			<i
-				class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-				title="The placeholder (label)"
-			></i>
 			<input
 				type="text"
 				class="input form-input text-sm"
 				maxlength="100"
 				bind:value={question.placeholder}
 			/>
+			<Hint>The text shown on the menu before anything is picked.</Hint>
 		</label>
 	</div>
 </div>

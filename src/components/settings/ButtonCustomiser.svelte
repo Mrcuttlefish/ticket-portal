@@ -15,7 +15,9 @@
 
 <div class="grid grid-cols-1 gap-3">
 	{#each CUSTOM_BUTTONS as [name, title] (name)}
-		<fieldset class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[9rem,1fr,6rem,8rem]">
+		<fieldset
+			class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[8rem,minmax(0,1fr),6rem,10rem]"
+		>
 			<legend class="sr-only">{title} button</legend>
 			<span class="text-base font-medium">{title}</span>
 			<input

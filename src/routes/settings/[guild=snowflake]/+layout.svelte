@@ -1,5 +1,6 @@
 <script>
 	import { page } from '$app/stores';
+	import { settingsPages } from '$lib/util/pages';
 
 	/** @type {{data: any, children?: import('svelte').Snippet}} */
 	let { data, children } = $props();
@@ -8,16 +9,7 @@
 	const base = `/settings/${guild.id}`;
 	const tabs = [
 		{ href: base, label: 'Overview', icon: 'fa-solid fa-house', exact: true },
-		{ href: `${base}/general`, label: 'General', icon: 'fa-solid fa-gears' },
-		{ href: `${base}/categories`, label: 'Categories', icon: 'fa-solid fa-list' },
-		{ href: `${base}/panels`, label: 'Panels', icon: 'fa-solid fa-sliders' },
-		{ href: `${base}/tags`, label: 'Tags', icon: 'fa-solid fa-tags' },
-		{ href: `${base}/feedback`, label: 'Feedback', icon: 'fa-solid fa-comments' },
-		// statistics are for Manage Server only (the bot refuses dashboard roles)
-		...(guild.viaDashboardRole
-			? []
-			: [{ href: `${base}/statistics`, label: 'Statistics', icon: 'fa-solid fa-chart-column' }]),
-		{ href: `${base}/history`, label: 'History', icon: 'fa-solid fa-clock-rotate-left' }
+		...settingsPages(guild)
 	];
 	const active = (tab) =>
 		tab.exact ? $page.url.pathname === tab.href : $page.url.pathname.startsWith(tab.href);

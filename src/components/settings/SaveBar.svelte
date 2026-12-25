@@ -5,7 +5,7 @@
 </script>
 
 <div
-	class="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center justify-end gap-4 border-t border-gray-200 bg-gray-200/90 px-4 py-3 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90"
+	class="sticky bottom-0 z-10 -mx-2 mt-6 flex items-center justify-end gap-4 border-t border-gray-200 bg-gray-200/90 px-4 py-3 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 sm:-mx-4"
 >
 	<p class="text-sm" role="status" aria-live="polite">
 		{#if loading}

@@ -1,16 +1,22 @@
 <script>
-	import { run, preventDefault } from 'svelte/legacy';
+	import { run } from 'svelte/legacy';
 
 	import ms from 'ms';
 	import emoji from 'emoji-name-map';
-	import { renderMarkdown } from '$lib/util/markdown';
 	import { v4 as uuidv4 } from 'uuid';
 	import CategoryQuestions from '$components/CategoryQuestions/Questions.svelte';
 	import { questionsState as qS } from '$components/state.svelte';
-	import Required from '$components/Required.svelte';
-	import Help from '$components/settings/Help.svelte';
 	import Hint from '$components/settings/Hint.svelte';
 	import Section from '$components/settings/Section.svelte';
+	import SectionNav from '$components/settings/SectionNav.svelte';
+	import PageHeader from '$components/settings/PageHeader.svelte';
+	import SaveBar from '$components/settings/SaveBar.svelte';
+	import Field from '$components/settings/Field.svelte';
+	import Check from '$components/settings/Check.svelte';
+	import UnsavedChanges from '$components/settings/UnsavedChanges.svelte';
+	import { CATEGORY_SECTIONS } from '$lib/docs/settings';
+	import { trackChanges } from '$lib/util/changes.svelte.js';
+	import { openAround, revealHash } from '$lib/util/reveal';
 	import RoleSelect from '$components/settings/RoleSelect.svelte';
 	import RoleLimits from '$components/settings/RoleLimits.svelte';
 	import PingRoleRules from '$components/settings/PingRoleRules.svelte';
@@ -37,8 +43,7 @@
 		workingHoursFromForm,
 		workingHoursToForm
 	} from '$lib/util/settings';
-	import { getContext, onMount } from 'svelte';
-	import { beforeNavigate } from '$app/navigation';
+	import { getContext, onMount, tick } from 'svelte';
 	import ErrorBox from '$components/ErrorBox.svelte';
 	/**
 	 * @typedef {Object} Props
@@ -47,23 +52,6 @@
 
 	/** @type {Props} */
 	let { data } = $props();
-
-	let modified = $state(false);
-
-	beforeNavigate((navigation) => {
-		if (modified && !confirm('You have unsaved changes; are you sure you want to leave?')) {
-			navigation.cancel();
-		}
-	});
-
-	onMount(async () => {
-		window.addEventListener('beforeunload', (event) => {
-			if (modified) {
-				event.preventDefault();
-				event.returnValue = '';
-			}
-		});
-	});
 
 	let { category, channels, roles, url } = $state(data);
 	// dashboard roles can't choose staff roles (the bot refuses), see the general page
@@ -142,22 +130,29 @@
 	let customHours = $state(Array.isArray(category.workingHours));
 	category.workingHours = workingHoursToForm(category.workingHours ?? data.settings?.workingHours);
 	const serverSettings = data.settings ?? {};
-	let showAdvanced = $state(
-		category.roleLimits.length > 0 ||
-			category.pingRoleRules.length > 0 ||
-			category.fallbackCategories.length > 0 ||
-			category.blockedRoles.length > 0 ||
-			Object.values(category.creatorRoles).some((c) => c.add.length + c.remove.length > 0) ||
-			[category.archive, category.claimButton, category.closeButton].some((v) => v !== null) ||
-			category.autoClose !== '' ||
-			category.staleAfter !== ''
-	);
-
 	let error = $state(null);
 	let loadingSubmit = $state(false);
 	let loadingDelete = $state(false);
 
-	const submit = async () => {
+	const isNew = !category.id;
+	const base = `/settings/${data.guild.id}`;
+	const username = getContext('user').username;
+	const section = Object.fromEntries(CATEGORY_SECTIONS.map((s) => [s.id, s]));
+
+	const changes = trackChanges(() => ({
+		category,
+		closedChannel,
+		customHours,
+		questions: qS.questions
+	}));
+	onMount(async () => {
+		await tick(); // the inputs can tidy values up when they're first shown
+		changes.markSaved();
+		revealHash('category');
+	});
+
+	const submit = async (event) => {
+		event?.preventDefault();
 		try {
 			// error = null;
 			loadingSubmit = true;
@@ -167,11 +162,11 @@
 			json.cooldown = inputToDuration(category.cooldown, { field: 'Cooldown' });
 			json.autoClose = inputToDuration(category.autoClose, {
 				allowOff: true,
-				field: 'Auto close after'
+				field: 'Close after'
 			});
 			json.staleAfter = inputToDuration(category.staleAfter, {
 				allowOff: true,
-				field: 'Stale after'
+				field: 'Remind after'
 			});
 			json.keepClosedFor = closedChannelFromForm(closedChannel);
 			json.claimedChannelName = category.claimedChannelName.trim() || null;
@@ -192,7 +187,7 @@
 			json.workingHours = customHours ? workingHoursFromForm(category.workingHours) : null;
 			json.threadParent = category.channelType === 'THREAD' ? category.threadParent || null : null;
 			if (category.channelType === 'THREAD' && !json.threadParent)
-				throw new Error('Choose the channel that thread tickets are created in.');
+				throw new Error('Choose the channel that ticket threads are made in (Ticket channels).');
 			// only Manage Server can change who's pinged and where tickets go, so these aren't sent
 			if (viaDashboardRole) for (const field of TICKET_ACCESS) delete json[field];
 			json.automations = automationsFromForm(category.automations);
@@ -232,8 +227,8 @@
 			if (!response.ok) {
 				throw body;
 			} else {
-				modified = false;
-				window.location = './';
+				changes.markSaved();
+				window.location = `${base}/categories?saved=${encodeURIComponent(json.name)}${isNew ? '&new=1' : ''}`;
 			}
 		} catch (err) {
 			loadingSubmit = false;
@@ -248,7 +243,7 @@
 	const del = async () => {
 		try {
 			const confirmed = confirm(
-				'Are you sure?\nThis will delete all associated tickets (including messages, feedback, etc).'
+				`Delete "${category.name}"?\n\nThis also deletes every ticket in it, with their messages and feedback. It can't be undone.`
 			);
 			if (!confirmed) return false;
 			// error = null;
@@ -261,7 +256,8 @@
 			const body = await response.json();
 
 			if (!response.ok) throw body;
-			else window.location = './';
+			changes.markSaved();
+			window.location = `${base}/categories`;
 		} catch (err) {
 			loadingDelete = false;
 			error = err;
@@ -272,6 +268,14 @@
 		}
 	};
 
+	const channelNamePreview = $derived(
+		category.channelName
+			.replace(/{+\s?num(?:ber)?(?::(\d{1,2}))?\s?}+/gi, (_, zeros) =>
+				'1'.padStart(Math.min(Number(zeros) || 0, 10), '0')
+			)
+			.replace(/{+\s?(?:nick|display)(?:name)?\s?}+/gi, username)
+			.replace(/{+\s?(?:user)?name\s?}+/gi, username)
+	);
 	const getRole = (id) => roles.find((r) => r.id === id);
 	const safeMs = (value) => {
 		try {
@@ -346,871 +350,542 @@
 	});
 </script>
 
-<div class="mx-auto max-w-5xl px-4">
-	<a href="./" class="text-sm text-gray-500 hover:text-blurple dark:text-slate-400"
-		><i class="fa-solid fa-arrow-left"></i> Categories</a
+<svelte:head>
+	<title>{category.name || 'New category'} - {data.guild?.name ?? 'Discord Tickets'}</title>
+</svelte:head>
+
+<UnsavedChanges modified={changes.modified} />
+
+{#snippet managerOnly()}
+	{#if viaDashboardRole}
+		<Hint>Only members with Manage Server can change this.</Hint>
+	{/if}
+{/snippet}
+
+<div class="mx-auto max-w-5xl">
+	<PageHeader
+		title={`${emoji.get(category.emoji) ?? ''} ${category.name || 'New category'}`.trim()}
+		back={{ href: `${base}/categories`, label: 'Categories' }}
+		help="{base}/help"
 	>
-	<h1 class="mt-1 text-3xl font-bold">
-		{emoji.get(category.emoji) ?? ''}
-		{category.name || 'New category'}
-	</h1>
-	<p class="text-gray-500 dark:text-slate-400">
-		<a
-			href="https://discordtickets.app/configuration/categories"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="text-blurple hover:underline">Documentation</a
-		>
-	</p>
-</div>
-<div class="m-2 mx-auto max-w-5xl p-4 text-lg">
+		{#if isNew}
+			Fill in the first three sections and save. Everything else already has a sensible default, and
+			you can change it later.
+		{:else}
+			The settings most servers need are open. Click a section to see the rest.
+		{/if}
+	</PageHeader>
 	{#if error}
 		<ErrorBox {error} />
 	{/if}
-	<form onsubmit={preventDefault(() => submit())} onchange={() => (modified = true)} class="my-4">
-		<div class="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-12">
-			<div class="flex flex-col gap-6">
-				<Section
-					id="basics"
-					title="Basics"
-					icon="fa-solid fa-circle-info"
-					description="How the category appears in panels and menus."
-				>
-					<div>
-						<label class="font-medium">
-							Name
-							<Required />
-							<input type="text" class="input form-input" required bind:value={category.name} />
-							<Hint>The name of the category</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Description
-							<Required />
-							<input
-								type="text"
-								class="input form-input"
-								required
-								bind:value={category.description}
-							/>
-							<Hint>What is this category for?</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Emoji
-							<Required />
-							<span class="text-2xl">{emoji.get(category.emoji) ?? ''}</span>
-							<input type="text" class="input form-input" required bind:value={category.emoji} />
-							<Hint>Emoji used for buttons & dropdowns</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Image
-							<input type="url" class="input form-input" bind:value={category.image} />
-							<Hint>A link to an image to be sent with the opening message.</Hint>
-						</label>
-					</div>
-					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-						<label class="font-medium">
-							Panel button label
-							<input
-								type="text"
-								class="input form-input"
-								maxlength="80"
-								placeholder={category.name || 'The category name'}
-								bind:value={category.buttonLabel}
-							/>
-						</label>
-						<label class="font-medium">
-							Panel button colour
-							<select class="input form-multiselect" bind:value={category.buttonStyle}>
-								<option value="">Default</option>
-								{#each BUTTON_STYLES as [style, label] (style)}
-									<option value={style}>{label}</option>
-								{/each}
-							</select>
-						</label>
-						<Hint>Used when this category is a button on a panel.</Hint>
-					</div>
-				</Section>
-				<Section id="channels" title="Ticket channels" icon="fa-solid fa-hashtag">
-					<div>
-						<label class="font-medium">
-							Tickets are
-							<select
-								class="input form-multiselect"
-								disabled={viaDashboardRole}
-								bind:value={category.channelType}
-							>
-								<option value="CHANNEL">Channels</option>
-								<option value="THREAD">Private threads in a channel</option>
-							</select>
-							<Hint
-								>Threads keep the channel list short. Staff need to see the channel, and members
-								only see their own threads. Thread tickets can't be moved with /move, and claimed
-								threads can't be hidden from other staff.{#if viaDashboardRole}
-									Only members with Manage Server can change this.{/if}</Hint
-							>
-						</label>
-					</div>
-					{#if category.channelType === 'THREAD'}
-						<div>
-							<label class="font-medium">
-								Thread channel
-								<Required />
-								<select
-									class="input form-multiselect"
-									required
-									disabled={viaDashboardRole}
-									bind:value={category.threadParent}
-								>
-									<option value="" disabled>Choose a channel</option>
-									{#each textChannels as channel (channel.id)}
-										<option value={channel.id}># {channel.name}</option>
-									{/each}
-								</select>
-								<Hint>The text channel that ticket threads are created in.</Hint>
-							</label>
-						</div>
-					{/if}
-					<div>
-						<label class="font-medium">
-							Discord category
-							<Required />
-							<select class="input form-multiselect" required bind:value={category.discordCategory}>
-								{#if !category.discordCategory || category.discordCategory === 'new'}
-									<option value="new">Create a new category</option>
-									<hr />
-								{/if}
-								{#each channels as channel}
-									<option value={channel.id} class="p-1">
-										<!-- <i class="fa-solid fa-hashtag text-gray-500 dark:text-slate-400" /> -->
-										{channel.name}
-									</option>
-								{/each}
-							</select>
-							<Hint>Which category channel should ticket channels be created under?</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Channel name
-							{#if category.id}
-								<Required />
-							{/if}
-							<input
-								type="text"
-								class="input form-input"
-								placeholder="ticket-{'{'}num{'}'}"
-								required={!!category.id}
-								bind:value={category.channelName}
-							/>
-							<Hint>The name of ticket channels</Hint>
-						</label>
-						{#if category.channelName}
-							<p class="mb-1 mt-2 text-sm font-semibold">Preview</p>
-							<div
-								class="block w-full break-words rounded-md bg-blurple/20 p-3 font-mono text-sm shadow-sm dark:bg-blurple/20"
-							>
-								<i class="fa-solid fa-hashtag text-gray-500 dark:text-slate-400"></i>
-								<span class="marked">
-									<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by renderMarkdown -->
-									{@html renderMarkdown(category.channelName.replace(/\n/g, '\n\n'), [
-										[/{+\s?num(ber)?\s?}+/gi, 1],
-										[/{+\s?(nick|display)(name)?\s?}+/gi, getContext('user').username],
-										[/{+\s?(user)?name\s?}+/gi, getContext('user').username]
-									])}
-								</span>
-							</div>
-						{/if}
-					</div>
-					<div>
-						<label class="font-medium">
-							Slow mode
-							<select class="input form-multiselect font-normal" bind:value={category.ratelimit}>
-								<option value={null} class="p-1">
-									<!-- <i class="fa-solid fa-at text-gray-500 dark:text-slate-400" /> -->
-									Off
-								</option>
-								{#each slowmodes as slowmode}
-									<option value={ms(slowmode) / 1000} class="p-1">
-										<!-- <i class="fa-solid fa-at text-gray-500 dark:text-slate-400" /> -->
-										{slowmode}
-									</option>
-								{/each}
-							</select>
-							<Hint>Should slow mode be enabled?</Hint>
-						</label>
-					</div>
-				</Section>
-				<Section id="closing" title="Closed tickets" icon="fa-solid fa-lock">
-					<div>
-						<label class="font-medium">
-							When the creator leaves the server
-							<select class="input form-multiselect" bind:value={category.onCreatorLeave}>
-								<option value="CLOSE">Close their tickets</option>
-								<option value="DELETE">Close their tickets and delete the channels</option>
-								<option value="KEEP">Keep their tickets open</option>
-							</select>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							When a ticket closes
-							<select class="input form-multiselect" bind:value={closedChannel.mode}>
-								<option value="delete">Delete the channel</option>
-								<option value="keep">Keep the channel until staff delete it</option>
-								<option value="timed">Keep the channel, then delete it after a while</option>
-							</select>
-							<Hint
-								>Kept channels are locked: the member who opened the ticket (and anyone added) can't
-								see them any more. Staff can reopen the ticket, save a transcript or delete the
-								channel.</Hint
-							>
-						</label>
-					</div>
-					{#if closedChannel.mode === 'timed'}
-						<div>
-							<label class="font-medium">
-								Delete closed channels after
-								<Required />
-								<input
-									type="text"
-									class="input form-input"
-									placeholder="e.g. 1d"
-									required
-									bind:value={closedChannel.after}
-								/>
-							</label>
-						</div>
-					{/if}
-					{#if closedChannel.mode !== 'delete'}
-						<div>
-							<label class="font-medium">
-								Channel name when closed
-								<input
-									type="text"
-									class="input form-input"
-									maxlength="100"
-									placeholder="Keep the name. Use e.g. closed-{'{'}num{'}'}"
-									bind:value={category.closedChannelName}
-								/>
-								<Hint
-									>Reopening puts the old name back. Discord only allows 2 renames every 10 minutes.</Hint
-								>
-							</label>
-						</div>
-						<div>
-							<label class="font-medium">
-								Kept closed tickets per member
-								<input
-									type="number"
-									min="0"
-									max="100"
-									class="input form-input"
-									bind:value={category.closedLimit}
-								/>
-								<Hint
-									>Members can't open a new ticket while they have this many closed tickets still
-									waiting to be deleted. 0 means no limit.</Hint
-								>
-							</label>
-						</div>
-					{/if}
-					<div>
-						<label class="font-medium">
-							Closed message
-							<textarea
-								class="input form-input"
-								rows="3"
-								maxlength="2000"
-								placeholder="Optional, e.g. Thanks for contacting us, {'{'}username{'}'}!"
-								bind:value={category.closedMessage}
-							></textarea>
-							<Hint
-								>Added to the closed message and the DM to the member. Supports the opening message
-								placeholders plus {'{'}claimer{'}'}, {'{'}reason{'}'} and {'{'}age{'}'}.</Hint
-							>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Reopened message
-							<textarea
-								class="input form-input"
-								rows="2"
-								maxlength="2000"
-								placeholder="Optional, sent when staff reopen a ticket"
-								bind:value={category.reopenedMessage}
-							></textarea>
-						</label>
-					</div>
-					{#if closedChannel.mode !== 'delete'}
-						<div class="md:col-span-2">
-							<p class="mb-1 mt-2 text-sm font-semibold">What staff see when a ticket closes</p>
-							<DiscordPreview message={closedPreview} label="Closed ticket preview" />
-						</div>
-					{/if}
-				</Section>
-				<Section id="access" title="Access and pings" icon="fa-solid fa-user-shield">
-					<div>
-						<label class="font-medium">
-							Staff roles
-							{#if !viaDashboardRole}<Required />{/if}
-							<select
-								multiple
-								required={!viaDashboardRole}
-								disabled={viaDashboardRole}
-								class="input form-multiselect h-44 font-normal"
-								bind:value={category.staffRoles}
-							>
-								{#each roles as role}
-									<option value={role.id} class="m-1 rounded p-1" style={role._style}>
-										<!-- <i class="fa-solid fa-at text-gray-500 dark:text-slate-400" style={role._style} /> -->
-										{role.unicodeEmoji || ''}
-										{role.name}
-									</option>
-								{/each}
-							</select>
-							{#if viaDashboardRole}
-								<Hint
-									>Roles that will be able to view tickets. Only members with Manage Server can
-									change this.</Hint
-								>
-							{:else}
-								<Hint>Roles that will be able to view tickets.</Hint>
-							{/if}
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Required roles
-							<select
-								multiple
-								class="input form-multiselect h-44 font-normal"
-								bind:value={category.requiredRoles}
-							>
-								{#each roles as role}
-									<option value={role.id} class="m-1 rounded p-1" style={role._style}>
-										<!-- <i class="fa-solid fa-at text-gray-500 dark:text-slate-400" style={role._style} /> -->
-										{role.unicodeEmoji || ''}
-										{role.name}
-									</option>
-								{/each}
-							</select>
-							<Hint>Roles that a user needs to create a ticket.</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Ping roles
-							<select
-								multiple
-								class="input form-multiselect h-44 font-normal"
-								disabled={viaDashboardRole}
-								bind:value={category.pingRoles}
-							>
-								{#each roles as role}
-									<option value={role.id} class="m-1 rounded p-1" style={role._style}>
-										<!-- <i class="fa-solid fa-at text-gray-500 dark:text-slate-400" style={role._style} /> -->
-										{role.unicodeEmoji || ''}
-										{role.name}
-									</option>
-								{/each}
-							</select>
-							<Hint
-								>Roles that should be pinged upon ticket creation. In thread tickets, pinged roles
-								are added to the thread.{#if viaDashboardRole}
-									Only members with Manage Server can change this.{/if}</Hint
-							>
-						</label>
-					</div>
-				</Section>
-				<Section id="opening" title="Opening message" icon="fa-solid fa-message">
-					<div>
-						<label class="font-medium">
-							Style
-							<select class="input form-multiselect" bind:value={category.openingStyle}>
-								<option value="EMBED">Embed</option>
-								<option value="TEXT">Plain text</option>
-								<option value="OFF">Off</option>
-							</select>
-							<Hint
-								>Embed uses the new Discord layout if it's turned on in General settings. Off only
-								sends the pings, the topic or answers, and the buttons.</Hint
-							>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Opening message
-							{#if category.openingStyle !== 'OFF'}
-								<Required />
-							{/if}
-							<textarea
-								class="input form-input"
-								required={category.openingStyle !== 'OFF'}
-								disabled={category.openingStyle === 'OFF'}
-								rows="4"
-								maxlength="1000"
-								bind:value={category.openingMessage}
-							></textarea>
-							<Hint>Content to be sent in the opening message of each ticket.</Hint>
-						</label>
-						<p class="mb-1 mt-2 text-sm font-semibold">Preview</p>
-						<DiscordPreview message={openingPreview} label="Opening message preview" />
-						<Hint>
-							{#if category.openingStyle === 'OFF'}
-								With the opening message off, only the mentions and buttons are sent.
-							{:else if category.openingStyle === 'EMBED' && serverSettings.componentsV2}
-								This server uses Discord's new message layout (General settings).
-							{/if}
-							Placeholders are filled in with example values.
-						</Hint>
-					</div>
-					<div>
-						<label for="requireTopic" class="font-medium">
-							Require topic
-							<input
-								type="checkbox"
-								id="requireTopic"
-								name="requireTopic"
-								class="form-checkbox"
-								disabled={qS.questions.length > 0}
-								bind:checked={category.requireTopic}
-							/>
-							<Hint>Require a topic before ticket creation?</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							DM when a ticket opens
-							<textarea
-								class="input form-input"
-								rows="2"
-								maxlength="2000"
-								placeholder="Optional, e.g. We got your ticket and will reply soon."
-								bind:value={category.openDm}
-							></textarea>
-							<Hint
-								>Sent to the member with a link to the ticket. Supports the opening message
-								placeholders.</Hint
-							>
-						</label>
-					</div>
-				</Section>
-				<Section id="limits" title="Limits" icon="fa-solid fa-gauge">
-					<div>
-						<label class="font-medium">
-							Outside working hours
-							<select class="input form-multiselect" bind:value={category.outOfHours}>
-								<option value="WARN">Open the ticket and say when staff are back</option>
-								<option value="BLOCK">Don't let members open tickets</option>
-							</select>
-						</label>
-					</div>
-					<div>
-						<label for="customHours" class="font-medium">
-							Different working hours for this category
-							<input
-								type="checkbox"
-								id="customHours"
-								class="form-checkbox"
-								bind:checked={customHours}
-							/>
-							<Hint>Otherwise the working hours in General settings are used.</Hint>
-						</label>
-					</div>
-					{#if customHours}
-						<fieldset class="ml-4 grid grid-cols-1 gap-4 border-l-2 border-blurple/40 pl-4">
-							<legend class="sr-only">Category working hours</legend>
-							<WorkingHours id="category-timezones" bind:value={category.workingHours} />
-						</fieldset>
-					{/if}
-					<div>
-						<label class="font-medium">
-							Member limit
-							<input
-								type="number"
-								min="1"
-								max="10"
-								class="input form-input"
-								bind:value={category.memberLimit}
-							/>
-							<Hint>How many tickets in this category can each member have open?</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Total limit
-							<input
-								type="number"
-								min="1"
-								max="50"
-								class="input form-input"
-								bind:value={category.totalLimit}
-							/>
-							<Hint>The total number of tickets that can be open at once.</Hint>
-						</label>
-					</div>
-					<div>
-						<label class="font-medium">
-							Cooldown
-							<input type="text" class="input form-input" bind:value={category.cooldown} />
-							<Hint>How long should members have to wait before creating another ticket?</Hint>
-						</label>
-					</div>
-				</Section>
-				<Section
-					id="automations"
-					title="Automations"
-					icon="fa-solid fa-robot"
-					description="Send a tag or close the ticket when nobody has replied for a while. Each rule runs once each time the ticket waits; automations are checked every 15 minutes."
-				>
-					<AutomationRules {tags} bind:value={category.automations} />
-					{#if tags.length === 0}
-						<Hint>Create a tag first to send one automatically.</Hint>
-					{/if}
-				</Section>
-				<Section id="features" title="Features" icon="fa-solid fa-toggle-on">
-					<div>
-						<label for="suggestTags" class="font-medium">
-							Suggest tags
-							<input
-								type="checkbox"
-								id="suggestTags"
-								name="suggestTags"
-								class="form-checkbox"
-								bind:checked={category.suggestTags}
-							/>
-							<Hint
-								>Before a ticket opens, show members any tags that match their topic or answers, so
-								they can find the answer without opening a ticket.</Hint
-							>
-						</label>
-					</div>
-					<div>
-						<label for="anonymous" class="font-medium">
-							Anonymous staff
-							<input
-								type="checkbox"
-								id="anonymous"
-								name="anonymous"
-								class="form-checkbox"
-								bind:checked={category.anonymous}
-							/>
-							<Hint
-								>Staff replies are posted by the bot as "Staff", so members can't see which staff
-								member answered.</Hint
-							>
-						</label>
-					</div>
-					<div>
-						<label for="claiming" class="font-medium">
-							Claiming
-							<input
-								type="checkbox"
-								id="claiming"
-								name="claiming"
-								class="form-checkbox"
-								bind:checked={category.claiming}
-							/>
-							<Hint>Allow staff to claim tickets?</Hint>
-						</label>
-					</div>
-					{#if category.claiming}
-						<fieldset class="ml-4 grid grid-cols-1 gap-4 border-l-2 border-blurple/40 pl-4">
-							<legend class="sr-only">Claiming options</legend>
-							<label for="claimHide" class="font-medium">
-								Hide claimed tickets from other staff
-								<input
-									type="checkbox"
-									id="claimHide"
-									class="form-checkbox"
-									bind:checked={category.claimHide}
-								/>
-							</label>
-							<label for="claimTakeover" class="font-medium">
-								Staff can take over claimed tickets
-								<input
-									type="checkbox"
-									id="claimTakeover"
-									class="form-checkbox"
-									bind:checked={category.claimTakeover}
-								/>
-								<Hint>Otherwise, they're told someone has already claimed it.</Hint>
-							</label>
-							<label for="claimReleaseLocked" class="font-medium">
-								Only the claimer can release
-								<input
-									type="checkbox"
-									id="claimReleaseLocked"
-									class="form-checkbox"
-									bind:checked={category.claimReleaseLocked}
-								/>
-								<Hint>Members with Manage Server can always release.</Hint>
-							</label>
-							<label class="font-medium">
-								Channel name while claimed
-								<input
-									type="text"
-									class="input form-input"
-									maxlength="100"
-									placeholder="Keep the name. Use e.g. claimed-{'{'}num{'}'} or {'{'}claimer{'}'}-{'{'}num{'}'}"
-									bind:value={category.claimedChannelName}
-								/>
-								<Hint>Discord only allows 2 renames every 10 minutes, so some may be skipped.</Hint>
-							</label>
-							<label class="font-medium">
-								Move claimed tickets to
-								<select class="input form-multiselect" bind:value={category.claimedCategory}>
-									<option value="">Don't move them</option>
-									{#each channels.filter((c) => c.id !== category.discordCategory) as channel (channel.id)}
-										<option value={channel.id}>{channel.name}</option>
-									{/each}
-								</select>
-							</label>
-						</fieldset>
-					{/if}
-					<div>
-						<label for="enableFeedback" class="font-medium">
-							Feedback
-							<input
-								type="checkbox"
-								id="enableFeedback"
-								name="enableFeedback"
-								class="form-checkbox"
-								bind:checked={category.enableFeedback}
-							/>
-							<Hint>Gather feedback from members?</Hint>
-						</label>
-					</div>
-					<div>
-						<label for="staffThread" class="font-medium">
-							Private staff thread
-							<input
-								type="checkbox"
-								id="staffThread"
-								class="form-checkbox"
-								bind:checked={category.staffThread}
-							/>
-							<Hint>Create a private thread in each ticket where staff can talk.</Hint>
-						</label>
-					</div>
-				</Section>
-				<details
-					class="rounded-xl bg-white p-4 shadow-sm dark:bg-slate-700"
-					bind:open={showAdvanced}
-				>
-					<summary class="cursor-pointer select-none text-xl font-bold">More options</summary>
-					<div class="mt-4 grid grid-cols-1 gap-8">
-						<div>
-							<p class="font-medium">
-								Role limits
-								<Help
-									text="Let members with these roles have a different number of open tickets than the member limit. If a member has several, the highest limit wins."
-								/>
-							</p>
-							<RoleLimits {roles} bind:value={category.roleLimits} />
-						</div>
-						<div>
-							<p class="font-medium">
-								Ping rules
-								<Help
-									text="Ping different roles depending on who opens the ticket. The first rule whose roles the creator has replaces the ping roles above."
-								/>
-							</p>
-							<PingRoleRules
-								{roles}
-								disabled={viaDashboardRole}
-								bind:value={category.pingRoleRules}
-							/>
-						</div>
-						<div>
-							<label class="font-medium">
-								Fallback categories
-								<Help
-									text="Discord categories hold at most 50 channels. When the main one is full, new tickets go in these, in order."
-								/>
-								<select
-									multiple
-									class="input form-multiselect h-32 font-normal"
-									bind:value={category.fallbackCategories}
-								>
-									{#each channels.filter((c) => c.id !== category.discordCategory) as channel (channel.id)}
-										<option value={channel.id} class="p-1">{channel.name}</option>
-									{/each}
-								</select>
-							</label>
-						</div>
-						<div>
-							<label class="font-medium">
-								Blocked roles
-								<Help
-									text="Members with any of these roles can't open tickets in this category (on top of the server blocklist)."
-								/>
-								<RoleSelect {roles} label="Blocked roles" bind:value={category.blockedRoles} />
-							</label>
-						</div>
-						<div>
-							<p class="font-medium">
-								Creator roles
-								<Help
-									text="Give or take roles from the member who opened the ticket. You can only pick roles you could manage yourself, and the bot won't give roles with moderation or admin permissions."
-								/>
-							</p>
-							<CreatorRoles {roles} bind:value={category.creatorRoles} />
-						</div>
-						<fieldset class="grid grid-cols-1 gap-4">
-							<legend class="mb-2 font-medium">
-								Server setting overrides
-								<Help
-									text="Change these for this category only. Leave them on the server setting to follow General settings."
-								/>
-							</legend>
-							<label class="text-base font-medium">
-								Archive messages
-								<OverrideSelect
-									label="Archive messages"
-									serverValue={serverSettings.archive}
-									bind:value={category.archive}
-								/>
-							</label>
-							<label class="text-base font-medium">
-								Claim button
-								<OverrideSelect
-									label="Claim button"
-									serverValue={serverSettings.claimButton}
-									bind:value={category.claimButton}
-								/>
-							</label>
-							<label class="text-base font-medium">
-								Close button
-								<OverrideSelect
-									label="Close button"
-									serverValue={serverSettings.closeButton}
-									bind:value={category.closeButton}
-								/>
-							</label>
-							<label class="text-base font-medium">
-								Stale after
-								<input
-									type="text"
-									class="input form-input"
-									placeholder="Server setting. Use e.g. 2d, or off"
-									bind:value={category.staleAfter}
-								/>
-							</label>
-							<label class="text-base font-medium">
-								Auto close after
-								<input
-									type="text"
-									class="input form-input"
-									placeholder="Server setting. Use e.g. 12h, or off"
-									bind:value={category.autoClose}
-								/>
-							</label>
-						</fieldset>
-					</div>
-				</details>
-			</div>
-			<div>
-				<div class="rounded-xl bg-white p-4 shadow-sm dark:bg-slate-700">
-					<div class="flex flex-col gap-4">
-						<div class="text-center">
-							<h3 class="text-xl font-bold">Questions</h3>
-							<p class="text-gray-500 dark:text-slate-400">{qS.questions.length}/5</p>
-						</div>
-						{#if qS.questions.length > 0}
-							<div>
-								<label class="font-medium">
-									Custom topic
-									<i
-										class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-										title="Which question's value should be used as the ticket topic?"
-									></i>
-									<select
-										class="input form-multiselect font-normal"
-										bind:value={category.customTopic}
-									>
-										<option value={null} class="p-1">
-											<!-- <i class="fa-solid fa-at text-gray-500 dark:text-slate-400" /> -->
-											None
-										</option>
-										<hr />
-										{#each qS.questions as q}
-											<option value={q.id} class="p-1">
-												<!-- <i class="fa-solid fa-at text-gray-500 dark:text-slate-400" /> -->
-												{q.label}
-											</option>
-										{/each}
-									</select>
-								</label>
-							</div>
-						{/if}
-						<div>
-							<CategoryQuestions />
-						</div>
-						{#if qS.questions.length < 5}
-							<div class="text-center">
-								<button
-									type="button"
-									class="rounded-lg p-2 px-5 font-medium text-green-500 transition duration-300 hover:text-green-300 disabled:cursor-not-allowed dark:text-green-500 dark:hover:text-green-500/50"
-									onclick={() => {
-										qS.questions.push({
-											id: uuidv4(),
-											label: `Question ${qS.questions.length + 1}`,
-											maxLength: 1000,
-											minLength: 0,
-											options: [],
-											order: qS.questions.length,
-											placeholder: '',
-											required: true,
-											style: 2,
-											type: null,
-											value: '',
-											_real: false
-										});
-									}}
-								>
-									<i class="fa-solid fa-circle-plus"></i>
-									Add
-								</button>
-							</div>
-						{/if}
-					</div>
+	<div class="grid grid-cols-1 gap-8 lg:grid-cols-[13rem,minmax(0,1fr)]">
+		<SectionNav sections={CATEGORY_SECTIONS} />
+		<form
+			onsubmit={submit}
+			oninvalidcapture={(event) => openAround(event.target)}
+			class="flex flex-col gap-6"
+		>
+			<Section {...section.basics}>
+				<Field name="category.name" required>
+					<input
+						type="text"
+						class="input form-input"
+						required
+						maxlength="30"
+						bind:value={category.name}
+					/>
+				</Field>
+				<Field name="category.description" required>
+					<input
+						type="text"
+						class="input form-input"
+						required
+						maxlength="100"
+						bind:value={category.description}
+					/>
+				</Field>
+				<Field name="category.emoji" required>
+					<span class="text-2xl">{emoji.get(category.emoji) ?? ''}</span>
+					<input type="text" class="input form-input" required bind:value={category.emoji} />
+				</Field>
+				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+					<Field name="category.buttonLabel">
+						<input
+							type="text"
+							class="input form-input"
+							maxlength="80"
+							placeholder={category.name || 'The category name'}
+							bind:value={category.buttonLabel}
+						/>
+					</Field>
+					<Field name="category.buttonStyle">
+						<select class="input form-multiselect" bind:value={category.buttonStyle}>
+							<option value="">Default</option>
+							{#each BUTTON_STYLES as [style, label] (style)}
+								<option value={style}>{label}</option>
+							{/each}
+						</select>
+					</Field>
 				</div>
-				<div class="flex justify-end gap-4">
-					{#if category.id}
-						<button
-							type="button"
-							disabled={loadingDelete}
-							class="mt-4 rounded-lg bg-red-300 p-2 px-5 font-medium transition duration-300 hover:bg-red-500 hover:text-white disabled:cursor-not-allowed dark:bg-red-500/50 dark:hover:bg-red-500 dark:hover:text-white"
-							onclick={del}
-						>
-							{#if loadingDelete}
-								<i class="fa-solid fa-spinner animate-spin"></i>
-							{:else}
-								<i class="fa-solid fa-trash"></i>
-							{/if}
-							Delete
-						</button>
-					{/if}
+			</Section>
+
+			<Section {...section.access}>
+				<Field name="category.staffRoles" required={!viaDashboardRole} group>
+					<RoleSelect
+						{roles}
+						label="Staff roles"
+						size="h-44"
+						required={!viaDashboardRole}
+						disabled={viaDashboardRole}
+						bind:value={category.staffRoles}
+					/>
+					{@render managerOnly()}
+				</Field>
+				<Field name="category.pingRoles" group>
+					<RoleSelect
+						{roles}
+						label="Ping roles"
+						disabled={viaDashboardRole}
+						bind:value={category.pingRoles}
+					/>
+					{@render managerOnly()}
+				</Field>
+				<Field name="category.pingRoleRules" group>
+					<div class="mt-2">
+						<PingRoleRules
+							{roles}
+							disabled={viaDashboardRole}
+							bind:value={category.pingRoleRules}
+						/>
+					</div>
+				</Field>
+			</Section>
+
+			<Section {...section.opening}>
+				<Field name="category.openingStyle">
+					<select class="input form-multiselect" bind:value={category.openingStyle}>
+						<option value="EMBED">Embed</option>
+						<option value="TEXT">Plain text</option>
+						<option value="OFF">Off</option>
+					</select>
+				</Field>
+				<Field name="category.openingMessage" required={category.openingStyle !== 'OFF'}>
+					<textarea
+						class="input form-input"
+						required={category.openingStyle !== 'OFF'}
+						disabled={category.openingStyle === 'OFF'}
+						rows="4"
+						maxlength="1000"
+						bind:value={category.openingMessage}
+					></textarea>
+				</Field>
+				<div>
+					<p class="mb-1 text-sm font-semibold">Preview</p>
+					<DiscordPreview message={openingPreview} label="Opening message preview" />
+					<Hint>
+						{#if category.openingStyle === 'OFF'}
+							With the opening message off, only the mentions and buttons are sent.
+						{:else if category.openingStyle === 'EMBED' && serverSettings.componentsV2}
+							This server uses Discord's new message layout (General settings).
+						{/if}
+						Placeholders are filled in with example values.
+					</Hint>
+				</div>
+				<Field name="category.image">
+					<input
+						type="url"
+						class="input form-input"
+						placeholder="https://"
+						bind:value={category.image}
+					/>
+				</Field>
+				<Field name="category.openDm">
+					<textarea
+						class="input form-input"
+						rows="2"
+						maxlength="2000"
+						placeholder="For example: We got your ticket and will reply soon."
+						bind:value={category.openDm}
+					></textarea>
+				</Field>
+			</Section>
+
+			<Section {...section.questions}>
+				{#if qS.questions.length === 0}
+					<Check name="category.requireTopic" bind:checked={category.requireTopic} />
+				{:else}
+					<CategoryQuestions />
+					<Field name="category.customTopic">
+						<select class="input form-multiselect font-normal" bind:value={category.customTopic}>
+							<option value={null} class="p-1">None</option>
+							<hr />
+							{#each qS.questions as q (q.id)}
+								<option value={q.id} class="p-1">{q.label}</option>
+							{/each}
+						</select>
+					</Field>
+				{/if}
+				{#if qS.questions.length < 5}
 					<button
-						type="submit"
-						disabled={loadingSubmit}
-						class="mt-4 rounded-lg bg-green-300 p-2 px-5 font-medium transition duration-300 hover:bg-green-500 hover:text-white disabled:cursor-not-allowed dark:bg-green-500/50 dark:hover:bg-green-500 dark:hover:text-white"
+						type="button"
+						class="self-start rounded-lg px-3 py-1 text-base font-medium text-green-600 transition duration-300 hover:bg-green-500/10 dark:text-green-400"
+						onclick={() => {
+							qS.questions.push({
+								id: uuidv4(),
+								label: `Question ${qS.questions.length + 1}`,
+								maxLength: 1000,
+								minLength: 0,
+								options: [],
+								order: qS.questions.length,
+								placeholder: '',
+								required: true,
+								style: 2,
+								type: 'TEXT',
+								value: '',
+								_real: false
+							});
+						}}
 					>
-						{#if loadingSubmit}
-							<i class="fa-solid fa-spinner animate-spin"></i>
-						{/if}
-						Save category
+						<i class="fa-solid fa-circle-plus"></i>
+						Add question
 					</button>
+				{:else}
+					<Hint>That's all 5. Discord doesn't allow more.</Hint>
+				{/if}
+			</Section>
+
+			<Section {...section.openers}>
+				<Field name="category.requiredRoles" group>
+					<RoleSelect {roles} label="Required roles" bind:value={category.requiredRoles} />
+					{#if category.requiredRoles.length > 1}
+						<p class="mt-1 text-sm text-orange-600 dark:text-orange-400" role="status">
+							<i class="fa-solid fa-triangle-exclamation mr-1"></i>Members need all {category
+								.requiredRoles.length} of these roles, not just one.
+						</p>
+					{/if}
+				</Field>
+				<Field name="category.blockedRoles" group>
+					<RoleSelect {roles} label="Blocked roles" bind:value={category.blockedRoles} />
+				</Field>
+			</Section>
+
+			<Section {...section.channels}>
+				<Field name="category.discordCategory" required>
+					<select class="input form-multiselect" required bind:value={category.discordCategory}>
+						{#if !category.discordCategory || category.discordCategory === 'new'}
+							<option value="new">Create a new category</option>
+							<hr />
+						{/if}
+						{#each channels as channel (channel.id)}
+							<option value={channel.id} class="p-1">{channel.name}</option>
+						{/each}
+					</select>
+				</Field>
+				<Field name="category.fallbackCategories" group>
+					<RoleSelect
+						roles={channels}
+						label="Overflow categories"
+						exclude={[category.discordCategory]}
+						bind:value={category.fallbackCategories}
+					/>
+				</Field>
+				<div>
+					<Field name="category.channelName" required={!isNew}>
+						<input
+							type="text"
+							class="input form-input"
+							placeholder="ticket-{'{'}num{'}'}"
+							maxlength="100"
+							required={!isNew}
+							bind:value={category.channelName}
+						/>
+					</Field>
+					{#if category.channelName}
+						<p class="mb-1 mt-2 text-sm font-semibold">Preview</p>
+						<div class="block w-full break-words rounded-md bg-blurple/20 p-3 font-mono text-sm">
+							<i class="fa-solid fa-hashtag text-gray-500 dark:text-slate-400"></i>
+							<span>{channelNamePreview}</span>
+						</div>
+					{/if}
 				</div>
-			</div>
-		</div>
-	</form>
+				<Field name="category.channelType">
+					<select
+						class="input form-multiselect"
+						disabled={viaDashboardRole}
+						bind:value={category.channelType}
+					>
+						<option value="CHANNEL">Channels</option>
+						<option value="THREAD">Private threads in a channel</option>
+					</select>
+					{@render managerOnly()}
+				</Field>
+				{#if category.channelType === 'THREAD'}
+					<Field name="category.threadParent" required>
+						<select
+							class="input form-multiselect"
+							required
+							disabled={viaDashboardRole}
+							bind:value={category.threadParent}
+						>
+							<option value="" disabled>Choose a channel</option>
+							{#each textChannels as channel (channel.id)}
+								<option value={channel.id}># {channel.name}</option>
+							{/each}
+						</select>
+					</Field>
+				{/if}
+				<Field name="category.ratelimit">
+					<select class="input form-multiselect font-normal" bind:value={category.ratelimit}>
+						<option value={null} class="p-1">Off</option>
+						{#each slowmodes as slowmode (slowmode)}
+							<option value={ms(slowmode) / 1000} class="p-1"
+								>{ms(ms(slowmode), { long: true })}</option
+							>
+						{/each}
+					</select>
+				</Field>
+			</Section>
+
+			<Section {...section.claiming}>
+				<Check name="category.claiming" bind:checked={category.claiming} />
+				{#if category.claiming}
+					{#if !(category.claimButton ?? serverSettings.claimButton)}
+						<p class="text-sm text-orange-600 dark:text-orange-400" role="status">
+							<i class="fa-solid fa-triangle-exclamation mr-1"></i>The Claim button is off, so staff
+							can only use the /claim command. Turn the button on below.
+						</p>
+					{/if}
+					<Field name="category.claimButton">
+						<OverrideSelect
+							label="Claim button"
+							serverValue={serverSettings.claimButton}
+							bind:value={category.claimButton}
+						/>
+					</Field>
+					<Check name="category.claimHide" bind:checked={category.claimHide} />
+					<Check name="category.claimTakeover" bind:checked={category.claimTakeover} />
+					<Check name="category.claimReleaseLocked" bind:checked={category.claimReleaseLocked} />
+					<Field name="category.claimedChannelName">
+						<input
+							type="text"
+							class="input form-input"
+							maxlength="100"
+							placeholder="Keep the name"
+							bind:value={category.claimedChannelName}
+						/>
+					</Field>
+					<Field name="category.claimedCategory">
+						<select class="input form-multiselect" bind:value={category.claimedCategory}>
+							<option value="">Don't move them</option>
+							{#each channels.filter((c) => c.id !== category.discordCategory) as channel (channel.id)}
+								<option value={channel.id}>{channel.name}</option>
+							{/each}
+						</select>
+					</Field>
+				{/if}
+			</Section>
+
+			<Section {...section.closing}>
+				<Field name="category.keepClosedFor">
+					<select class="input form-multiselect" bind:value={closedChannel.mode}>
+						<option value="delete">Delete the channel</option>
+						<option value="keep">Keep the channel until staff delete it</option>
+						<option value="timed">Keep the channel, then delete it after a while</option>
+					</select>
+				</Field>
+				{#if closedChannel.mode === 'timed'}
+					<label class="font-medium">
+						Delete closed channels after
+						<input
+							type="text"
+							class="input form-input"
+							placeholder="For example 1d"
+							required
+							bind:value={closedChannel.after}
+						/>
+					</label>
+				{/if}
+				{#if closedChannel.mode !== 'delete'}
+					<div>
+						<p class="mb-1 text-sm font-semibold">What staff see when a ticket closes</p>
+						<DiscordPreview message={closedPreview} label="Closed ticket preview" />
+					</div>
+					<Field name="category.closedChannelName">
+						<input
+							type="text"
+							class="input form-input"
+							maxlength="100"
+							placeholder="Keep the name"
+							bind:value={category.closedChannelName}
+						/>
+					</Field>
+					<Field name="category.closedLimit">
+						<input
+							type="number"
+							min="0"
+							max="100"
+							class="input form-input"
+							bind:value={category.closedLimit}
+						/>
+					</Field>
+				{/if}
+				<Field name="category.closedMessage">
+					<textarea
+						class="input form-input"
+						rows="3"
+						maxlength="2000"
+						placeholder="For example: Thanks for contacting us, {'{'}username{'}'}!"
+						bind:value={category.closedMessage}
+					></textarea>
+				</Field>
+				{#if closedChannel.mode !== 'delete'}
+					<Field name="category.reopenedMessage">
+						<textarea
+							class="input form-input"
+							rows="2"
+							maxlength="2000"
+							bind:value={category.reopenedMessage}
+						></textarea>
+					</Field>
+				{/if}
+				<Check name="category.enableFeedback" bind:checked={category.enableFeedback} />
+				<Field name="category.onCreatorLeave">
+					<select class="input form-multiselect" bind:value={category.onCreatorLeave}>
+						<option value="CLOSE">Close their tickets</option>
+						<option value="DELETE">Close their tickets and delete the channels</option>
+						<option value="KEEP">Keep their tickets open</option>
+					</select>
+				</Field>
+				<Field name="category.closeButton">
+					<OverrideSelect
+						label="Close button"
+						serverValue={serverSettings.closeButton}
+						bind:value={category.closeButton}
+					/>
+				</Field>
+				<Field name="category.archive">
+					<OverrideSelect
+						label="Save messages"
+						serverValue={serverSettings.archive}
+						bind:value={category.archive}
+					/>
+				</Field>
+			</Section>
+
+			<Section {...section.limits}>
+				<Field name="category.memberLimit">
+					<input
+						type="number"
+						min="1"
+						max="10"
+						class="input form-input"
+						bind:value={category.memberLimit}
+					/>
+				</Field>
+				<Field name="category.roleLimits" group>
+					<div class="mt-2"><RoleLimits {roles} bind:value={category.roleLimits} /></div>
+				</Field>
+				<Field name="category.totalLimit">
+					<input
+						type="number"
+						min="1"
+						max="50"
+						class="input form-input"
+						bind:value={category.totalLimit}
+					/>
+				</Field>
+				<Field name="category.cooldown">
+					<input
+						type="text"
+						class="input form-input"
+						placeholder="No wait. For example 1h"
+						bind:value={category.cooldown}
+					/>
+				</Field>
+				<Field name="category.outOfHours">
+					<select class="input form-multiselect" bind:value={category.outOfHours}>
+						<option value="WARN">Open the ticket and say when staff are back</option>
+						<option value="BLOCK">Don't let members open tickets</option>
+					</select>
+				</Field>
+				<Check name="category.workingHours" bind:checked={customHours} />
+				{#if customHours}
+					<fieldset class="ml-4 grid grid-cols-1 gap-4 border-l-2 border-blurple/40 pl-4">
+						<legend class="sr-only">Category working hours</legend>
+						<WorkingHours id="category-timezones" bind:value={category.workingHours} />
+					</fieldset>
+				{/if}
+			</Section>
+
+			<Section {...section.automations}>
+				<Field name="category.staleAfter">
+					<input
+						type="text"
+						class="input form-input"
+						placeholder="Same as the server ({durationToInput(serverSettings.staleAfter) || 'off'})"
+						bind:value={category.staleAfter}
+					/>
+				</Field>
+				<Field name="category.autoClose">
+					<input
+						type="text"
+						class="input form-input"
+						placeholder="Same as the server ({durationToInput(serverSettings.autoClose) || 'off'})"
+						bind:value={category.autoClose}
+					/>
+				</Field>
+				<Field name="category.automations" group>
+					<div class="mt-2">
+						<AutomationRules {tags} bind:value={category.automations} />
+						{#if tags.length === 0}
+							<Hint
+								>To send a tag automatically, <a
+									href="{base}/tags"
+									class="text-blurple hover:underline">create a tag</a
+								> first.</Hint
+							>
+						{/if}
+					</div>
+				</Field>
+			</Section>
+
+			<Section {...section.extras}>
+				<Check name="category.anonymous" bind:checked={category.anonymous} />
+				<Check name="category.suggestTags" bind:checked={category.suggestTags} />
+				<Check name="category.staffThread" bind:checked={category.staffThread} />
+				<Field name="category.creatorRoles" group>
+					<div class="mt-2"><CreatorRoles {roles} bind:value={category.creatorRoles} /></div>
+				</Field>
+			</Section>
+
+			{#if !isNew}
+				<section
+					class="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-red-400/60 p-5"
+					aria-labelledby="danger-title"
+				>
+					<div>
+						<h2 id="danger-title" class="text-lg font-bold">Delete this category</h2>
+						<p class="text-sm text-gray-500 dark:text-slate-400">
+							Also deletes every ticket in it, with their messages. This can't be undone.
+						</p>
+					</div>
+					<button
+						type="button"
+						disabled={loadingDelete}
+						class="rounded-lg bg-red-500 px-5 py-2 font-medium text-white transition duration-300 hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+						onclick={del}
+					>
+						<i class="fa-solid {loadingDelete ? 'fa-spinner animate-spin' : 'fa-trash'}"></i>
+						Delete
+					</button>
+				</section>
+			{/if}
+
+			<SaveBar
+				modified={changes.modified}
+				loading={loadingSubmit}
+				label={isNew ? 'Create category' : 'Save category'}
+			/>
+		</form>
+	</div>
 </div>

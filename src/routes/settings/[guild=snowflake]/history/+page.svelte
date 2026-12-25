@@ -1,4 +1,5 @@
 <script>
+	import { fieldLabel } from '$lib/docs/settings';
 	/** @type {{ data: any }} */
 	let { data } = $props();
 
@@ -29,7 +30,7 @@
 	<title>History - {data.guild?.name ?? 'Discord Tickets'}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl px-4 pb-12">
+<div class="mx-auto max-w-5xl">
 	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 		<div>
 			<h1 class="text-3xl font-bold">History</h1>
@@ -98,7 +99,9 @@
 								<tbody class="font-mono">
 									{#each entry.changes as change (change.field)}
 										<tr class="border-t border-gray-100 align-top dark:border-slate-700">
-											<td class="break-words py-1 font-sans font-medium">{change.field}</td>
+											<td class="break-words py-1 font-sans font-medium"
+												>{fieldLabel(entry.target.type, change.field)}</td
+											>
 											<td class="break-words py-1 text-red-700 dark:text-red-300"
 												>{change.from ?? '-'}</td
 											>

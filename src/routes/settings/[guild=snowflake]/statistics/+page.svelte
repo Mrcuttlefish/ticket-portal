@@ -39,7 +39,10 @@
 		{ label: 'Open now', value: stats.open },
 		{ label: 'First response', value: stats.totals.avgResponseTime ?? '-' },
 		{ label: 'Resolution', value: stats.totals.avgResolutionTime ?? '-' },
-		{ label: 'Rating', value: stats.totals.avgRating ?? '-' }
+		{
+			label: 'Rating (out of 5)',
+			value: stats.totals.avgRating ?? '-'
+		}
 	]);
 </script>
 
@@ -47,9 +50,14 @@
 	<title>Statistics - {data.guild?.name ?? 'Discord Tickets'}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl px-4 pb-12">
+<div class="mx-auto max-w-5xl">
 	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-		<h1 class="text-3xl font-bold">Statistics</h1>
+		<div>
+			<h1 class="text-3xl font-bold">Statistics</h1>
+			<p class="text-gray-500 dark:text-slate-400">
+				First response is how long members wait for staff. Resolution is how long tickets stay open.
+			</p>
+		</div>
 		<nav
 			aria-label="Time range"
 			class="flex gap-1 rounded-lg bg-white p-1 shadow-sm dark:bg-slate-800"
