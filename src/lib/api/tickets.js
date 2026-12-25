@@ -44,12 +44,15 @@ export function getMessages(fetch, guildId, ticketId, cursor) {
 	return request(fetch, `${base(guildId)}/${ticketId}/messages${qs}`);
 }
 
-/** Returns the sent message (the API answers `201 { message }`). */
-export async function sendMessage(fetch, guildId, ticketId, content) {
+/**
+ * Returns the sent message (the API answers `201 { message }`).
+ * @param {{ anonymous?: boolean }} [options] `anonymous`: staff can reply as "Staff"
+ */
+export async function sendMessage(fetch, guildId, ticketId, content, { anonymous = false } = {}) {
 	const body = await request(fetch, `${base(guildId)}/${ticketId}/messages`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ content })
+		body: JSON.stringify(anonymous ? { anonymous, content } : { content })
 	});
 	return body?.message ?? null;
 }
@@ -122,8 +125,10 @@ export function upsertMessage(list, message) {
 	return next;
 }
 
-/** In anonymous categories the API shows staff to members as this user. */
+/** The API shows anonymous staff as this user. */
 export const STAFF_USER_ID = '0';
+/** The API shows members who opened a ticket anonymously as this user. */
+export const ANONYMOUS_MEMBER_ID = '1';
 
 /**
  * Collect a `users` map from message authors, so the ticket details can name people
@@ -137,6 +142,9 @@ export function addAuthors(users, messages) {
 		if (a?.id && !users[a.id]) users[a.id] = a;
 	}
 	if (!users[STAFF_USER_ID]) users[STAFF_USER_ID] = { username: 'staff', displayName: 'Staff' };
+	if (!users[ANONYMOUS_MEMBER_ID]) {
+		users[ANONYMOUS_MEMBER_ID] = { username: 'anonymous', displayName: 'Anonymous member' };
+	}
 	return users;
 }
 

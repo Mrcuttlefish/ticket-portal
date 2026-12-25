@@ -91,6 +91,7 @@ export const category = () => ({
 	name: 'Support',
 	channelName: 'ticket-{num}',
 	anonymous: false,
+	anonymousCreator: false,
 	suggestTags: false,
 	claiming: false,
 	cooldown: null,

@@ -31,6 +31,7 @@
 	};
 
 	let draft = $state('');
+	let anonymous = $state(false);
 	let sending = $state(false);
 	let sendError = $state('');
 	let live = $state(false);
@@ -153,7 +154,9 @@
 		sending = true;
 		sendError = '';
 		try {
-			const message = await sendMessage(fetch, guildId, ticket.id, content);
+			const message = await sendMessage(fetch, guildId, ticket.id, content, {
+				anonymous: anonymous && Boolean(permissions.canReplyAnonymously)
+			});
 			if (message) messages = upsertMessage(messages, message);
 			draft = '';
 			scrollToEnd();
@@ -271,10 +274,22 @@
 						if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(e);
 					}}
 				></textarea>
-				<div class="mt-2 flex items-center gap-3">
+				<div class="mt-2 flex flex-wrap items-center gap-3">
 					<span class="text-xs text-gray-500 dark:text-slate-400"
 						>{draft.length}/{MAX_MESSAGE_LENGTH}</span
 					>
+					{#if permissions.canReplyAnonymously}
+						<label for="anonymous" class="text-sm">
+							<input
+								type="checkbox"
+								id="anonymous"
+								class="form-checkbox mr-1"
+								bind:checked={anonymous}
+							/>
+							Send anonymously
+							<span class="text-xs text-gray-500 dark:text-slate-400">(as "Staff")</span>
+						</label>
+					{/if}
 					{#if sendError}
 						<span role="alert" class="text-sm text-red-500">{sendError}</span>
 					{/if}

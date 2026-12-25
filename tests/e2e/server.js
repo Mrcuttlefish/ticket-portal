@@ -77,7 +77,12 @@ http
 					],
 					closedReason: ticket.closedReason ?? null,
 					feedback: null,
-					permissions: { isStaff: false, canReply: ticket.open, canClose: ticket.open }
+					permissions: {
+						isStaff: ticket.open,
+						canReply: ticket.open,
+						canReplyAnonymously: ticket.open,
+						canClose: ticket.open
+					}
 				});
 			}
 			if (sub === '/messages' && req.method === 'GET') {
@@ -86,7 +91,7 @@ http
 			if (sub === '/messages' && req.method === 'POST') {
 				if (req.headers['content-type'] !== 'application/json')
 					return json(res, 415, { error: 'JSON only' });
-				const { content } = JSON.parse(body);
+				const { anonymous, content } = JSON.parse(body);
 				if (!ticket.open)
 					return json(res, 403, { error: 'Forbidden', message: 'This ticket is closed.' });
 				if (!content || content.length > 2000)
@@ -97,9 +102,9 @@ http
 				const message = {
 					id: String(BigInt('500000000000000000') + BigInt(messages[id].length)),
 					author: {
-						id: f.user.id,
-						username: 'admin',
-						displayName: 'Admin',
+						id: anonymous ? '0' : f.user.id,
+						username: anonymous ? 'Staff' : 'admin',
+						displayName: anonymous ? 'Staff' : 'Admin',
 						avatar: null,
 						bot: false,
 						roleColour: null
