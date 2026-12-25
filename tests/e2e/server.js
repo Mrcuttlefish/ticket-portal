@@ -153,7 +153,15 @@ http
 				categories: guild.stats.categories.map(({ id, name }) => ({ id, name })),
 				tags: guild.stats.tags
 			};
-			return json(res, 200, viaDashboardRole ? { ...guild, stats, viaDashboardRole } : guild);
+			const all = ['general', 'categories', 'panels', 'tags', 'history'];
+			// e2e_permissions=tags.panels limits what the role can do; without it, it can do everything
+			const only = (req.headers.cookie ?? '').match(/(?:^|;\s*)e2e_permissions=([\w.]+)/)?.[1];
+			const dashboardPermissions = only ? only.split('.') : all;
+			return json(
+				res,
+				200,
+				viaDashboardRole ? { ...guild, stats, viaDashboardRole, dashboardPermissions } : guild
+			);
 		}
 		if (p === `${g}/export`) {
 			// the bot only lets the owner export; an unknown owner is treated as "not you"

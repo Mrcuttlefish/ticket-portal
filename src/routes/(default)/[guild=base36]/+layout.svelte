@@ -62,7 +62,7 @@
 						{tab.label}
 					</a>
 				{/each}
-				{#if guild.privilegeLevel >= 2}
+				{#if guild.canOpenSettings ?? guild.privilegeLevel >= 2}
 					<a
 						href={`/settings/${guild.id}`}
 						data-sveltekit-reload
