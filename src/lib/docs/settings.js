@@ -635,8 +635,9 @@ export const CATEGORY_DOCS = {
 		help: 'The bot posts every staff reply as "Staff", so members can\'t see who answered.',
 		more: [
 			'If this is off, staff can still choose to reply anonymously with `/anonymous`.',
+			'If you turn this off later, staff stay hidden in the tickets that were open while it was on.',
 			'Discord can still show who used other slash commands, so staff should use the buttons instead.',
-			"Who really wrote a reply is only kept in the bot's own database and log files."
+			"Who really wrote a reply is only kept in the bot's database, log files and the owner's export."
 		]
 	},
 	anonymousCreator: {
