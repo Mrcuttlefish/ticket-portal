@@ -317,7 +317,7 @@
 			}),
 			category,
 			colour: serverSettings.primaryColour,
-			creator: me,
+			creator: category.anonymousCreator ? { avatar: null, name: 'Anonymous member' } : me,
 			fields: previewFields,
 			footer: serverSettings.footer,
 			pingRoles: (category.pingRoles ?? [])
@@ -903,8 +903,28 @@
 								bind:checked={category.anonymous}
 							/>
 							<Hint
-								>Staff replies are posted by the bot as "Staff", so members can't see which staff
-								member answered.</Hint
+								>Every staff reply is posted by the bot as "Staff", so members can't see which staff
+								member answered. If this is off, staff can still choose to reply anonymously with <code
+									>/anonymous</code
+								>.</Hint
+							>
+						</label>
+					</div>
+					<div>
+						<label for="anonymousCreator" class="font-medium">
+							Anonymous members
+							<input
+								type="checkbox"
+								id="anonymousCreator"
+								name="anonymousCreator"
+								class="form-checkbox"
+								bind:checked={category.anonymousCreator}
+							/>
+							<Hint
+								>Staff and admins see whoever opens a ticket as "Anonymous member". Members chat
+								through direct messages with the bot, so they need to have those turned on. Who they
+								are is only kept in the bot's database, log files and the owner's export. This
+								applies to new tickets.</Hint
 							>
 						</label>
 					</div>

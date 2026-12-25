@@ -157,6 +157,21 @@ test.describe('transcript', () => {
 });
 
 test.describe('replying', () => {
+	test('staff can reply anonymously', async ({ page }) => {
+		await page.goto(`${ticketsPath}/${OPEN_TICKET}`);
+		await page.waitForLoadState('networkidle');
+		const text = `Anonymous reply ${Date.now()}`;
+		await page.getByLabel('Reply').fill(text);
+		await page.getByLabel('Send anonymously').check();
+		const posted = page.waitForRequest(
+			(r) => r.method() === 'POST' && r.url().endsWith('/messages')
+		);
+		await page.getByRole('button', { name: 'Send' }).click();
+		expect((await posted).postDataJSON()).toEqual({ anonymous: true, content: text });
+		const message = page.getByRole('article', { name: 'Message from Staff' });
+		await expect(message.filter({ hasText: text })).toBeVisible();
+	});
+
 	test('sends a reply as JSON and shows it', async ({ page, request }) => {
 		await page.goto(`${ticketsPath}/${OPEN_TICKET}`);
 		await expect(page.getByText('Live')).toBeVisible();
