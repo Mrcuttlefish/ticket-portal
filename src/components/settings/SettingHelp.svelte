@@ -11,8 +11,8 @@
 	{#if doc.more?.length}
 		<details class="mt-0.5">
 			<summary
-				class="w-fit cursor-pointer select-none text-blurple hover:underline"
-				aria-label="More about {doc.label}">More about this</summary
+				class="w-fit cursor-pointer select-none text-blurple hover:underline dark:text-indigo-300"
+				>More about this<span class="sr-only">: {doc.label}</span></summary
 			>
 			<div class="mt-1 flex flex-col gap-1 border-l-2 border-blurple/40 pl-3">
 				{#each doc.more as text}

@@ -1,4 +1,5 @@
 <script>
+	import { canOpen } from '$lib/util/pages';
 	import { run } from 'svelte/legacy';
 
 	import { page } from '$app/stores';
@@ -160,11 +161,13 @@
 			<p class="mb-4 text-gray-500 dark:text-slate-400">
 				A panel's buttons open tickets in your categories, and you don't have any yet.
 			</p>
-			<a
-				href="{base}/categories/new"
-				class="inline-block rounded-lg bg-blurple px-4 py-2 font-medium text-white transition duration-300 hover:bg-blurple/80"
-				>Create a category</a
-			>
+			{#if canOpen(data.guild, 'categories')}
+				<a
+					href="{base}/categories/new"
+					class="inline-block rounded-lg bg-blurple px-4 py-2 font-medium text-white transition duration-300 hover:bg-blurple/80"
+					>Create a category</a
+				>
+			{/if}
 		</div>
 	{:else}
 		<div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
@@ -348,9 +351,11 @@
 						Layout: <span class="font-semibold"
 							>{componentsV2 ? "Discord's new message layout" : 'Classic embeds'}</span
 						>.
-						<a href="{base}/general#setting-componentsV2" class="text-blurple hover:underline"
-							>Change</a
-						>
+						{#if canOpen(data.guild, 'general')}
+							<a href="{base}/general#setting-componentsV2" class="text-blurple hover:underline"
+								>Change</a
+							>
+						{/if}
 						{#if componentsV2}
 							<br />Panels you sent before turning this on keep the old look until you update them
 							here.

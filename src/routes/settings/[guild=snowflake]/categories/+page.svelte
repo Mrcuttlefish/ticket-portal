@@ -1,6 +1,7 @@
 <script>
 	import emoji from 'emoji-name-map';
 	import { page } from '$app/stores';
+	import { canOpen } from '$lib/util/pages';
 	import PageHeader from '$components/settings/PageHeader.svelte';
 	import Notice from '$components/settings/Notice.svelte';
 	/** @type {{data: import('./$types').PageData}} */
@@ -33,7 +34,7 @@
 	{#if saved}
 		<Notice>
 			{saved} was {isNew ? 'created' : 'saved'}.
-			{#if isNew}
+			{#if isNew && canOpen(data.guild, 'panels')}
 				Next, <a href="{base}/panels" class="font-medium underline">send a panel</a> so members can open
 				tickets.
 			{/if}

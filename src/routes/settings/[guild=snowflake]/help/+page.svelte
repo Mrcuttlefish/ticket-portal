@@ -3,6 +3,7 @@
 	import { page } from '$app/stores';
 	import PageHeader from '$components/settings/PageHeader.svelte';
 	import HelpText from '$components/settings/HelpText.svelte';
+	import { canOpen } from '$lib/util/pages';
 	import { PLACEHOLDER_GROUPS, searchDocs } from '$lib/docs/settings';
 
 	/** @type {{ data: any }} */
@@ -12,35 +13,42 @@
 	let search = $state('');
 	const results = $derived(searchDocs(search));
 	const searching = $derived(search.trim() !== '');
-	const count = $derived(
-		[...results.general, ...results.category].reduce((n, s) => n + s.settings.length, 0)
-	);
 
 	const categories = data.categories;
-	const groups = $derived([
-		{
-			title: 'General settings',
-			text: 'For the whole server.',
-			sections: results.general,
-			href: (key) => `${base}/general#setting-${key}`
-		},
-		{
-			title: 'Category settings',
-			text:
-				categories.length === 1
-					? `For ${categories[0].name}, your only category.`
-					: 'Each category has its own. Open one from the Categories page to change these.',
-			sections: results.category,
-			// with several categories there's no single place to link to
-			href: (key) =>
-				categories.length === 1
-					? `${base}/categories/${categories[0].id}#setting-${key}`
-					: `${base}/categories`
-		}
-	]);
+	// settings and guides on pages this person can't open are left out
+	const groups = $derived(
+		[
+			{
+				page: 'general',
+				title: 'General settings',
+				text: 'For the whole server.',
+				sections: results.general,
+				href: (key) => `${base}/general#setting-${key}`
+			},
+			{
+				page: 'categories',
+				title: 'Category settings',
+				text:
+					categories.length === 1
+						? `For ${categories[0].name}, your only category.`
+						: 'Each category has its own. Open one from the Categories page to change these.',
+				sections: results.category,
+				// with several categories there's no single place to link to
+				href: (key) =>
+					categories.length === 1
+						? `${base}/categories/${categories[0].id}#setting-${key}`
+						: `${base}/categories`
+			}
+		].filter((group) => canOpen(data.guild, group.page) && group.sections.length > 0)
+	);
+
+	const count = $derived(
+		groups.flatMap((group) => group.sections).reduce((n, s) => n + s.settings.length, 0)
+	);
 
 	const guides = [
 		{
+			pages: ['categories', 'panels'],
 			title: 'Let members open tickets',
 			steps: [
 				['Create a category', `${base}/categories/new`, 'and choose the roles that will answer.'],
@@ -49,6 +57,7 @@
 			]
 		},
 		{
+			pages: ['general'],
 			title: 'Keep a copy of closed tickets',
 			steps: [
 				['Turn on "Save messages"', `${base}/general#setting-archive`, 'in General settings.'],
@@ -60,6 +69,7 @@
 			]
 		},
 		{
+			pages: ['general'],
 			title: 'Close tickets nobody answers',
 			steps: [
 				['Set "Remind after"', `${base}/general#setting-staleAfter`, 'to a time such as 2d.'],
@@ -67,13 +77,14 @@
 			]
 		},
 		{
+			pages: ['tags', 'general'],
 			title: 'Answer common questions automatically',
 			steps: [
 				['Create a tag', `${base}/tags`, 'with the answer and a trigger.'],
 				['Choose where tags reply', `${base}/general#setting-autoTag`, 'in General settings.']
 			]
 		}
-	];
+	].filter((guide) => guide.pages.every((id) => canOpen(data.guild, id)));
 </script>
 
 <svelte:head>
@@ -101,7 +112,7 @@
 	</p>
 
 	{#if !searching}
-		<h2 class="mb-3 text-2xl font-bold">How do I…</h2>
+		{#if guides.length > 0}<h2 class="mb-3 text-2xl font-bold">How do I…</h2>{/if}
 		<div class="mb-8 grid grid-cols-1 gap-3 md:grid-cols-2">
 			{#each guides as guide (guide.title)}
 				<section class="rounded-xl bg-white p-5 shadow-sm dark:bg-slate-700">
@@ -119,7 +130,7 @@
 		</div>
 	{/if}
 
-	{#each groups.filter((g) => g.sections.length > 0) as group (group.title)}
+	{#each groups as group (group.title)}
 		<h2 class="text-2xl font-bold">{group.title}</h2>
 		<p class="mb-3 text-gray-500 dark:text-slate-400">{group.text}</p>
 		<div class="mb-8 flex flex-col gap-3">

@@ -30,6 +30,9 @@
 		workingHoursFromForm,
 		workingHoursToForm
 	} from '$lib/util/settings';
+	import { dashboardRolesFromForm, dashboardRolesToForm } from '$lib/util/permissions';
+	import DashboardAccess from '$components/settings/DashboardAccess.svelte';
+	import { canOpen } from '$lib/util/pages';
 	import { onMount, tick } from 'svelte';
 	import ErrorBox from '$components/ErrorBox.svelte';
 	/**
@@ -63,8 +66,8 @@
 	// Ticket Tool parity, P2 (bot PR #31)
 	let buttonAccess = $state(buttonRolesToForm(settings.buttons));
 	settings.buttons = buttonsToForm(settings.buttons);
-	// Ticket Tool parity, P3 (bot PR #32): members with these roles can use the dashboard without Manage Server
-	settings.dashboardRoles = [...(settings.dashboardRoles ?? [])];
+	// members with these roles can use the parts of the dashboard they're given, without Manage Server
+	settings.dashboardRoles = dashboardRolesToForm(settings.dashboardRoles);
 	const viaDashboardRole = data.guild?.viaDashboardRole === true;
 	settings.moveRelease ??= false;
 	settings.moveResend ??= false;
@@ -130,9 +133,10 @@
 			json.holidays = normaliseHolidays(settings.holidays);
 			json.ticketNumberOffset = Number(settings.ticketNumberOffset) || 0;
 			if (viaDashboardRole) {
-				// only Manage Server can change where tickets go, so these aren't sent (the bot would refuse a change)
-				for (const field of DESTINATIONS) delete json[field];
+				// only Manage Server can change where tickets go and who has access, so these aren't sent (the bot would refuse a change)
+				for (const field of [...DESTINATIONS, 'dashboardRoles']) delete json[field];
 			} else {
+				json.dashboardRoles = dashboardRolesFromForm(settings.dashboardRoles, roles);
 				json.webhookUrl = parseWebhookUrl(settings.webhookUrl);
 				json.webhookSecret = webhookSecretPayload({
 					input: webhookSecret,
@@ -386,9 +390,13 @@
 							><i class="fa-solid fa-circle-check"></i> On for this server.</span
 						>
 						New tickets and new panels use it. To switch a panel you already sent,
-						<a href="{base}/panels" class="text-blurple hover:underline"
-							>update it on the Panels page</a
-						>.
+						{#if canOpen(data.guild, 'panels')}
+							<a href="{base}/panels" class="text-blurple hover:underline"
+								>update it on the Panels page</a
+							>.
+						{:else}
+							update it on the Panels page.
+						{/if}
 					{:else}
 						<span class="text-gray-500 dark:text-slate-400">Off: the bot uses classic embeds.</span>
 					{/if}
@@ -397,16 +405,13 @@
 
 			<Section {...section.dashboard}>
 				<Field name="general.dashboardRoles" group>
-					<RoleSelect
-						{roles}
-						label="Dashboard roles"
-						size="h-36"
-						disabled={viaDashboardRole}
-						bind:value={settings.dashboardRoles}
-					/>
-					{#if viaDashboardRole}
-						<Hint>Only members with Manage Server can change this.</Hint>
-					{/if}
+					<div class="mt-2">
+						<DashboardAccess
+							{roles}
+							disabled={viaDashboardRole}
+							bind:value={settings.dashboardRoles}
+						/>
+					</div>
 				</Field>
 			</Section>
 

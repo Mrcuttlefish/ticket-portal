@@ -1,4 +1,5 @@
 <script>
+	import { canOpen } from '$lib/util/pages';
 	import { run } from 'svelte/legacy';
 
 	import ms from 'ms';
@@ -837,7 +838,7 @@
 				<Field name="category.automations" group>
 					<div class="mt-2">
 						<AutomationRules {tags} bind:value={category.automations} />
-						{#if tags.length === 0}
+						{#if tags.length === 0 && canOpen(data.guild, 'tags')}
 							<Hint
 								>To send a tag automatically, <a
 									href="{base}/tags"

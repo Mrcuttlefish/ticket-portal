@@ -27,4 +27,14 @@ export const test = base.extend({
 	}
 });
 
+/** Open a settings page with its collapsed sections open, so every setting can be used. */
+export async function openSettings(page, path) {
+	await page.goto(path);
+	await page.waitForLoadState('networkidle');
+	await page
+		.locator('form > details:not([open]) > summary')
+		.evaluateAll((summaries) => summaries.forEach((summary) => summary.click()));
+	await expect(page.locator('form > details:not([open])')).toHaveCount(0);
+}
+
 export { expect };

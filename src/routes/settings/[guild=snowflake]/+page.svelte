@@ -5,7 +5,7 @@
 	import DataModal from '$components/DataModal.svelte';
 	import PageHeader from '$components/settings/PageHeader.svelte';
 	import Notice from '$components/settings/Notice.svelte';
-	import { settingsPages, setupSteps } from '$lib/util/pages';
+	import { canOpen, settingsPages, setupSteps } from '$lib/util/pages';
 	/** @type {{data: import('./$types').PageData}} */
 	let { data } = $props();
 
@@ -15,6 +15,7 @@
 	const setup = setupSteps(guild, data.panelSent);
 	const steps = [
 		{
+			page: 'categories',
 			done: setup.hasCategory,
 			title: 'Create a category',
 			text: 'A category is a kind of ticket, such as Support. It says who answers and what members are asked.',
@@ -22,6 +23,7 @@
 			href: `${base}/categories/new`
 		},
 		{
+			page: 'panels',
 			done: setup.hasPanel,
 			title: 'Send a panel',
 			text: 'A panel is the message in your server that members click to open a ticket.',
@@ -80,8 +82,8 @@
 
 {#snippet logChannelMissingPermission(p)}
 	The bot can't post in the log channel. Give it the
-	<span class="font-mono">{p.permission}</span> permission there, or
-	<a class="underline" href="{base}/general#setting-logChannel">choose another channel</a>.
+	<span class="font-mono">{p.permission}</span> permission there{#if canOpen(guild, 'general')}, or
+		<a class="underline" href="{base}/general#setting-logChannel">choose another channel</a>{/if}.
 {/snippet}
 
 <div class="mx-auto max-w-5xl">
@@ -98,7 +100,7 @@
 		<Notice kind="warning">{@render problemSnippets[p.id]?.(p)}</Notice>
 	{/each}
 
-	{#if !setup.done}
+	{#if !setup.done && canOpen(guild, steps[next].page)}
 		<section
 			class="mb-6 rounded-xl bg-white p-5 shadow-sm dark:bg-slate-700"
 			aria-labelledby="setup-title"

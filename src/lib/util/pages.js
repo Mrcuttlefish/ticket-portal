@@ -1,3 +1,5 @@
+import { can } from './permissions.js';
+
 /** The settings pages of a server, in the order they're shown in the tab bar and on the overview. */
 const PAGES = [
 	{
@@ -45,17 +47,27 @@ const PAGES = [
 ];
 
 /**
- * The pages someone can open. This is the only place that decides which links are shown (the bot checks access itself).
+ * Whether someone can open a settings page. The bot checks access itself; this only leaves out links that wouldn't work.
+ * @param {{ viaDashboardRole?: boolean, dashboardPermissions?: string[] }} guild
+ * @param {string} id the page's ID, e.g. `general`
+ */
+export function canOpen(guild, id) {
+	if (id === 'help') return true;
+	// statistics are for Manage Server only (the bot refuses dashboard roles)
+	if (id === 'statistics') return !guild.viaDashboardRole;
+	return can(guild, id);
+}
+
+/**
+ * The pages someone can open, for the tab bar and the overview.
  * @param {{ id: string, viaDashboardRole?: boolean }} guild
  * @returns {{ id: string, label: string, icon: string, description: string, href: string }[]}
  */
 export function settingsPages(guild) {
-	return (
-		PAGES
-			// statistics are for Manage Server only (the bot refuses dashboard roles)
-			.filter((page) => page.id !== 'statistics' || !guild.viaDashboardRole)
-			.map((page) => ({ ...page, href: `/settings/${guild.id}/${page.id}` }))
-	);
+	return PAGES.filter((page) => canOpen(guild, page.id)).map((page) => ({
+		...page,
+		href: `/settings/${guild.id}/${page.id}`
+	}));
 }
 
 /**

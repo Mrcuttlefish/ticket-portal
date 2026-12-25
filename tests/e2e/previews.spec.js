@@ -1,4 +1,4 @@
-import { test, expect } from './helpers.js';
+import { test, expect, openSettings } from './helpers.js';
 import { GUILD_ID, CATEGORY_ID } from './fixtures.js';
 
 const PAYLOAD = '<img src=x onerror=alert(document.domain)>';
@@ -14,8 +14,7 @@ const panel = (page) => page.getByRole('figure', { name: 'Panel preview' });
 
 test.describe('opening message preview', () => {
 	test('classic embeds', async ({ page, issues }) => {
-		await page.goto(categoryPath);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, categoryPath);
 		const preview = opening(page);
 		await expect(preview).toHaveAttribute('data-preview-layout', 'embed');
 		await expect(preview).toContainText('has created a new ticket');
@@ -34,8 +33,7 @@ test.describe('opening message preview', () => {
 	});
 
 	test('follows the message and style as they change', async ({ page }) => {
-		await page.goto(categoryPath);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, categoryPath);
 		const preview = opening(page);
 		await page.getByRole('textbox', { name: /^Opening message/ }).fill('**Welcome** to #{num:3}');
 		await expect(preview.locator('strong', { hasText: 'Welcome' })).toBeVisible();
@@ -54,8 +52,7 @@ test.describe('opening message preview', () => {
 
 	test("Discord's new layout", async ({ page, context, baseURL, issues }) => {
 		await useNewLayout(context, baseURL);
-		await page.goto(categoryPath);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, categoryPath);
 		const preview = opening(page);
 		await expect(preview).toHaveAttribute('data-preview-layout', 'v2');
 		const container = preview.locator('[data-preview="container"]');
@@ -66,8 +63,7 @@ test.describe('opening message preview', () => {
 	});
 
 	test('the closed ticket message shows when channels are kept', async ({ page }) => {
-		await page.goto(categoryPath);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, categoryPath);
 		const closed = page.getByRole('figure', { name: 'Closed ticket preview' });
 		await expect(closed).toHaveCount(0);
 		await page.getByRole('combobox', { name: /^When a ticket closes/ }).selectOption('timed');
@@ -84,19 +80,13 @@ test.describe('opening message preview', () => {
 });
 
 test.describe('panel preview', () => {
-	async function pickCategory(page) {
-		await page.locator('input[autocomplete]').first().click();
-		await page.getByRole('option', { name: /Support/ }).click();
-	}
-
 	test('buttons in classic embeds', async ({ page, issues }) => {
 		await page.goto(panelsPath);
 		await page.waitForLoadState('networkidle');
 		const preview = panel(page);
 		await expect(preview).toHaveAttribute('data-preview-layout', 'embed');
-		await page.getByLabel('Title').fill('Need help?');
+		await page.getByRole('textbox', { name: /^Title/ }).fill('Need help?');
 		await page.getByLabel('Description').fill('Pick a **category**');
-		await pickCategory(page);
 		const embed = preview.locator('[data-preview="embed"]');
 		await expect(embed).toContainText('Need help?');
 		await expect(embed.locator('strong')).toHaveText('category');
@@ -111,10 +101,9 @@ test.describe('panel preview', () => {
 		await page.waitForLoadState('networkidle');
 		const preview = panel(page);
 		await expect(preview).toHaveAttribute('data-preview-layout', 'v2');
-		await page.getByRole('combobox').first().selectOption('MENU');
-		await page.getByLabel('Title').fill('Need help?');
+		await page.getByLabel('Show them as').selectOption('MENU');
+		await page.getByRole('textbox', { name: /^Title/ }).fill('Need help?');
 		await page.getByLabel(/^Small image/).fill('https://example.com/t.png');
-		await pickCategory(page);
 		const container = preview.locator('[data-preview="container"]');
 		await expect(container.locator('h2')).toHaveText('Need help?');
 		await expect(container.locator('img[src="https://example.com/t.png"]')).toHaveCount(1);
@@ -127,8 +116,7 @@ test.describe('panel preview', () => {
 
 test.describe('previews escape HTML', () => {
 	test('category previews', async ({ page, issues }) => {
-		await page.goto(categoryPath);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, categoryPath);
 		await page
 			.getByRole('textbox', { name: /^Opening message/ })
 			.fill(`${PAYLOAD} [x](javascript:alert(1)) ![i](javascript:alert(1))`);
@@ -148,7 +136,7 @@ test.describe('previews escape HTML', () => {
 			if (v2) await useNewLayout(context, baseURL);
 			await page.goto(panelsPath);
 			await page.waitForLoadState('networkidle');
-			await page.getByLabel('Title').fill(PAYLOAD);
+			await page.getByRole('textbox', { name: /^Title/ }).fill(PAYLOAD);
 			await page.getByLabel('Description').fill(`${PAYLOAD} [x](javascript:alert(1))`);
 			await page.getByLabel(/^Large image/).fill('javascript:alert(1)');
 			await expect(panel(page)).toContainText('<img src=x');

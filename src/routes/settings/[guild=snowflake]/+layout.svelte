@@ -14,6 +14,17 @@
 	const active = (tab) =>
 		tab.exact ? $page.url.pathname === tab.href : $page.url.pathname.startsWith(tab.href);
 	const portalHref = `/${BigInt(guild.id).toString(36)}/tickets`;
+
+	// on phones the tabs scroll sideways, so make sure the current one is in view
+	const showCurrent = (node, current) => {
+		const update = (current) => {
+			const bar = node.closest('nav');
+			if (current && bar)
+				bar.scrollLeft = node.offsetLeft - (bar.clientWidth - node.offsetWidth) / 2;
+		};
+		update(current);
+		return { update };
+	};
 </script>
 
 <nav
@@ -27,6 +38,7 @@
 	{#each tabs as tab}
 		<a
 			href={tab.href}
+			use:showCurrent={active(tab)}
 			aria-current={active(tab) ? 'page' : undefined}
 			class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition {active(
 				tab

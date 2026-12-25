@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { can } from '$lib/util/permissions';
 
 /** @type {import('./$types').PageLoad} */
 export async function load({ fetch, params, url }) {
@@ -21,12 +22,13 @@ export async function load({ fetch, params, url }) {
 				.then((r) => (r.ok ? r.json() : null))
 				.catch(() => null);
 		const [categories, history] = await Promise.all([
-			body.stats.categories.length === 0 ? get('categories') : null,
-			body.stats.tickets > 0 ? null : get('history?type=panel&limit=1')
+			body.stats.categories.length === 0 && can(body, 'categories') ? get('categories') : null,
+			body.stats.tickets > 0 || !can(body, 'history') ? null : get('history?type=panel&limit=1')
 		]);
 		if (categories?.length)
 			body.stats.categories = categories.map(({ id, name }) => ({ id, name }));
-		const panelSent = (history?.entries.length ?? 0) > 0;
+		// someone who can't see the history isn't told to send a panel that may already be there
+		const panelSent = !history || history.entries.length > 0;
 		return {
 			panelSent,
 			guild: body,

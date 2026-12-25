@@ -316,10 +316,11 @@ export const GENERAL_DOCS = {
 	dashboardRoles: {
 		section: 'dashboard',
 		label: 'Dashboard roles',
-		help: 'Members with these roles can change settings, categories, panels and tags here.',
+		help: 'Members with these roles can use this dashboard without the Manage Server permission. Tick what each role can do.',
 		more: [
-			"They can't change this list, choose staff roles or ping roles, or change where logs, transcripts and webhook events go.",
-			"They can't read tickets or statistics here, or export, import or reset the server."
+			'Someone with several of these roles can do everything any of them allows.',
+			'Whatever you tick, only members with Manage Server can change this list, read tickets and statistics here, choose staff and ping roles, set where logs, transcripts and webhook events go, delete a category that has tickets, or reset the server.',
+			"Only the server's owner can export or import."
 		]
 	},
 	buttons: {
