@@ -47,6 +47,10 @@
 						<span class="font-semibold">{guild.name}</span>, including saved messages. It can't be
 						undone.
 					</p>
+					<p class="mt-2 text-sm">
+						Who anonymous people were is still stored privately, in case it's needed for safety or
+						legal reasons.
+					</p>
 				</div>
 
 				{#if canManageData(guild, $page.data.user)}
