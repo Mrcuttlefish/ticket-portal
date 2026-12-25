@@ -74,12 +74,65 @@ test.describe('Ticket Tool parity (P3)', () => {
 	test('general: dashboard roles and who can use each button', async ({ page, request }) => {
 		await page.goto(`/settings/${GUILD_ID}/general`);
 		await page.waitForLoadState('networkidle');
-		await page.getByLabel('Dashboard roles').selectOption(['11']);
+		const access = page.locator('#dashboard');
+		await expect(access.getByText('No roles yet')).toBeVisible();
+		await access.getByLabel('Add a role').selectOption('11');
+		await access.getByLabel('Add a role').selectOption('10');
+		const vip = access.getByRole('group', { name: 'What VIP can do' });
+		await vip.getByRole('checkbox', { name: /^Panels/ }).check();
+		await vip.getByRole('checkbox', { name: /^Tags/ }).check();
+		await access.getByRole('button', { name: 'Remove Staff' }).click();
+		// each role can only be added once
+		await expect(access.getByLabel('Add a role').locator('option')).toHaveText([
+			/Choose a role/,
+			/Muted/,
+			/Staff/
+		]);
 		await page.getByText('Who can use it').nth(3).click(); // close
 		await page.getByLabel('Close button: not these roles').selectOption(['12']);
 		const body = await submitAndCapture(page, request, '/settings', 'Save changes');
-		expect(body.dashboardRoles).toEqual(['11']);
+		expect(body.dashboardRoles).toEqual([{ id: '11', permissions: ['panels', 'tags'] }]);
 		expect(body.buttons).toEqual({ close: { deny: ['12'] } });
+	});
+
+	test('general: a dashboard role with nothing ticked is explained, not saved', async ({
+		page
+	}) => {
+		await page.goto(`/settings/${GUILD_ID}/general`);
+		await page.waitForLoadState('networkidle');
+		await page.locator('#dashboard').getByLabel('Add a role').selectOption('11');
+		await expect(page.getByText('Tick at least one thing this role can do.')).toBeVisible();
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.locator('#error')).toContainText('tick at least one thing VIP can do');
+	});
+
+	test('dashboard roles: only the pages the role can use are shown', async ({
+		page,
+		context,
+		baseURL,
+		issues
+	}) => {
+		await context.addCookies([
+			{ name: 'e2e_dashboard_role', value: '1', url: baseURL },
+			{ name: 'e2e_permissions', value: 'tags.history', url: baseURL }
+		]);
+		await page.goto(`/settings/${GUILD_ID}`);
+		await page.waitForLoadState('networkidle');
+		const hidden = async () => {
+			for (const path of ['general', 'categories', 'panels', 'statistics']) {
+				await expect(page.locator(`a[href$="/${path}"]`)).toHaveCount(0);
+			}
+		};
+		await expect(page.locator('a[href$="/tags"]')).toBeVisible();
+		await hidden();
+		await page.goto(`/settings/${GUILD_ID}/tags`);
+		await page.waitForLoadState('networkidle');
+		const nav = page.getByRole('navigation', { name: 'Server settings' });
+		for (const name of ['Overview', 'Tags', 'History']) {
+			await expect(nav.getByRole('link', { name })).toBeVisible();
+		}
+		await hidden();
+		expect(issues.errors).toEqual([]);
 	});
 
 	test('dashboard roles: no Statistics tab and no choosing staff roles', async ({
@@ -142,7 +195,9 @@ test.describe('Ticket Tool parity (P3)', () => {
 		);
 		const body = JSON.parse(sent.body);
 		expect(body.footer).toBe(footer);
+		await expect(page.locator('#dashboard').getByLabel('Add a role')).toHaveCount(0);
 		for (const field of [
+			'dashboardRoles',
 			'logChannel',
 			'logExclude',
 			'transcriptChannel',

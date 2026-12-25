@@ -2,7 +2,7 @@
 	import { page } from '$app/stores';
 	import WorkingHours from '$components/settings/WorkingHours.svelte';
 	import ButtonCustomiser from '$components/settings/ButtonCustomiser.svelte';
-	import RoleSelect from '$components/settings/RoleSelect.svelte';
+	import DashboardAccess from '$components/settings/DashboardAccess.svelte';
 	import HolidayPicker from '$components/settings/HolidayPicker.svelte';
 	import Section from '$components/settings/Section.svelte';
 	import Hint from '$components/settings/Hint.svelte';
@@ -22,6 +22,7 @@
 		workingHoursFromForm,
 		workingHoursToForm
 	} from '$lib/util/settings';
+	import { dashboardRolesFromForm, dashboardRolesToForm } from '$lib/util/permissions';
 	import { onMount } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import ErrorBox from '$components/ErrorBox.svelte';
@@ -73,8 +74,8 @@
 	// Ticket Tool parity, P2 (bot PR #31)
 	let buttonAccess = $state(buttonRolesToForm(settings.buttons));
 	settings.buttons = buttonsToForm(settings.buttons);
-	// Ticket Tool parity, P3 (bot PR #32): members with these roles can use the dashboard without Manage Server
-	settings.dashboardRoles = [...(settings.dashboardRoles ?? [])];
+	// members with these roles can use the parts of the dashboard they're given, without Manage Server
+	settings.dashboardRoles = dashboardRolesToForm(settings.dashboardRoles);
 	const viaDashboardRole = data.guild?.viaDashboardRole === true;
 	settings.moveRelease ??= false;
 	settings.moveResend ??= false;
@@ -104,9 +105,10 @@
 			json.holidays = normaliseHolidays(settings.holidays);
 			json.ticketNumberOffset = Number(settings.ticketNumberOffset) || 0;
 			if (viaDashboardRole) {
-				// only Manage Server can change where tickets go, so these aren't sent (the bot would refuse a change)
-				for (const field of DESTINATIONS) delete json[field];
+				// only Manage Server can change where tickets go and who has access, so these aren't sent (the bot would refuse a change)
+				for (const field of [...DESTINATIONS, 'dashboardRoles']) delete json[field];
 			} else {
+				json.dashboardRoles = dashboardRolesFromForm(settings.dashboardRoles, roles);
 				json.webhookUrl = parseWebhookUrl(settings.webhookUrl);
 				json.webhookSecret = webhookSecretPayload({
 					input: webhookSecret,
@@ -427,27 +429,14 @@
 			id="dashboard"
 			title="Dashboard access"
 			icon="fa-solid fa-user-gear"
-			description="Members with these roles can change this server's settings here without the Manage Server permission. They can't export or import the server, or change this list."
+			description="Let roles use this dashboard without the Manage Server permission, and choose what each one can do."
 		>
-			<label class="font-medium">
-				Dashboard roles
-				<RoleSelect
-					{roles}
-					label="Dashboard roles"
-					size="h-36"
-					disabled={viaDashboardRole}
-					bind:value={settings.dashboardRoles}
-				/>
-				{#if viaDashboardRole}
-					<Hint>Only members with Manage Server can change this.</Hint>
-				{:else}
-					<Hint
-						>These roles can change settings, categories, panels and tags. They can't choose staff
-						roles, change where transcripts, logs and webhook events go, read tickets or statistics
-						here, or export, import or reset the server.</Hint
-					>
-				{/if}
-			</label>
+			<DashboardAccess
+				{roles}
+				disabled={viaDashboardRole}
+				onmodified={() => ((modified = true), (saved = false))}
+				bind:value={settings.dashboardRoles}
+			/>
 		</Section>
 
 		<Section id="channels" title="Channels" icon="fa-solid fa-hashtag">

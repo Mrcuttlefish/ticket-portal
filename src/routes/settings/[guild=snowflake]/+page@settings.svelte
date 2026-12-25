@@ -1,6 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 	import { modals } from 'svelte-modals';
+	import { can } from '$lib/util/permissions';
 	import DataModal from '$components/DataModal.svelte';
 	/** @type {{data: import('./$types').PageData}} */
 	let { data } = $props();
@@ -53,7 +54,7 @@
 				</div>
 			</div>
 		{/each}
-		{#if guild.stats.categories.length === 0}
+		{#if guild.stats.categories.length === 0 && can(guild, 'categories')}
 			<div class="m-4">
 				<a href={guild.id + '/categories/new'}>
 					<div class="link rounded-xl border-2 border-blurple bg-blurple/20 p-2 font-medium">
@@ -69,27 +70,33 @@
 			</div>
 		{/if}
 		<div class="grid grid-cols-2 gap-4 text-center sm:grid-cols-3">
-			<a
-				href={guild.id + '/general'}
-				class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
-			>
-				<i class="fas fa-gears mb-4 text-4xl"></i>
-				<p class="text-center text-lg font-semibold">General</p>
-			</a>
-			<a
-				href={guild.id + '/categories'}
-				class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
-			>
-				<i class="fas fa-list mb-4 text-4xl"></i>
-				<p class="text-center text-lg font-semibold">Categories</p>
-			</a>
-			<a
-				href={guild.id + '/panels'}
-				class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
-			>
-				<i class="fas fa-sliders mb-4 text-4xl"></i>
-				<p class="text-center text-lg font-semibold">Panels</p>
-			</a>
+			{#if can(guild, 'general')}
+				<a
+					href={guild.id + '/general'}
+					class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
+				>
+					<i class="fas fa-gears mb-4 text-4xl"></i>
+					<p class="text-center text-lg font-semibold">General</p>
+				</a>
+			{/if}
+			{#if can(guild, 'categories')}
+				<a
+					href={guild.id + '/categories'}
+					class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
+				>
+					<i class="fas fa-list mb-4 text-4xl"></i>
+					<p class="text-center text-lg font-semibold">Categories</p>
+				</a>
+			{/if}
+			{#if can(guild, 'panels')}
+				<a
+					href={guild.id + '/panels'}
+					class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
+				>
+					<i class="fas fa-sliders mb-4 text-4xl"></i>
+					<p class="text-center text-lg font-semibold">Panels</p>
+				</a>
+			{/if}
 			<a
 				href={guild.id + '/feedback'}
 				class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
@@ -97,13 +104,15 @@
 				<i class="fas fa-comments mb-4 text-4xl"></i>
 				<p class="text-center text-lg font-semibold">Feedback</p>
 			</a>
-			<a
-				href={guild.id + '/tags'}
-				class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
-			>
-				<i class="fas fa-tags mb-4 text-4xl"></i>
-				<p class="text-center text-lg font-semibold">Tags</p>
-			</a>
+			{#if can(guild, 'tags')}
+				<a
+					href={guild.id + '/tags'}
+					class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
+				>
+					<i class="fas fa-tags mb-4 text-4xl"></i>
+					<p class="text-center text-lg font-semibold">Tags</p>
+				</a>
+			{/if}
 			<button
 				class="rounded-xl bg-red-300 p-4 shadow-sm transition duration-300 hover:bg-red-500 dark:bg-red-500/20 dark:hover:bg-red-500"
 				onclick={() => modals.open(DataModal, { guild })}
