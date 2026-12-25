@@ -376,6 +376,45 @@ export const tags = () => [
 	{ id: 2, name: 'refunds', content: 'See the refund policy.', regex: null, preventedCount: 0 }
 ];
 
+export const polls = () => [
+	{
+		id: 'named',
+		anonymous: false,
+		channel: { id: '3', name: 'logs' },
+		closedAt: null,
+		closesAt: '2030-01-01T10:00:00.000Z',
+		createdAt: '2026-12-25T10:00:00.000Z',
+		createdBy: { id: '50', displayName: 'Alex', avatar: null },
+		maxChoices: 1,
+		options: [
+			{ label: 'Pizza', votes: 1 },
+			{ label: '<b>Pasta</b>', votes: 0 }
+		],
+		question: 'What should we eat?',
+		results: 'LIVE',
+		url: `https://discord.com/channels/${GUILD_ID}/3/600000000000000001`,
+		voters: 1
+	},
+	{
+		id: 'anonymous',
+		anonymous: true,
+		channel: { id: '3', name: 'logs' },
+		closedAt: null,
+		closesAt: null,
+		createdAt: '2026-12-24T10:00:00.000Z',
+		createdBy: null,
+		maxChoices: 1,
+		options: [
+			{ label: 'Happy', votes: null },
+			{ label: 'Not happy', votes: null }
+		],
+		question: 'How do you feel about the new rules?',
+		results: 'CLOSED',
+		url: `https://discord.com/channels/${GUILD_ID}/3/600000000000000002`,
+		voters: 4
+	}
+];
+
 // Ticket Tool parity, P3: statistics and the change history
 export const statistics = () => ({
 	categories: [

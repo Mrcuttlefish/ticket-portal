@@ -113,6 +113,15 @@
 					<p class="text-center text-lg font-semibold">Tags</p>
 				</a>
 			{/if}
+			{#if can(guild, 'polls')}
+				<a
+					href={guild.id + '/polls'}
+					class="link rounded-xl bg-gray-100 p-4 shadow-sm dark:bg-slate-800"
+				>
+					<i class="fas fa-square-poll-horizontal mb-4 text-4xl"></i>
+					<p class="text-center text-lg font-semibold">Polls</p>
+				</a>
+			{/if}
 			<button
 				class="rounded-xl bg-red-300 p-4 shadow-sm transition duration-300 hover:bg-red-500 dark:bg-red-500/20 dark:hover:bg-red-500"
 				onclick={() => modals.open(DataModal, { guild })}

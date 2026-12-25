@@ -16,8 +16,12 @@ export const PERMISSIONS = [
 	},
 	{ id: 'panels', label: 'Panels', hint: 'Send and update the panels members open tickets from' },
 	{ id: 'tags', label: 'Tags', hint: 'Create, edit and delete saved replies' },
+	{ id: 'polls', label: 'Polls', hint: 'Post, close and delete polls, and see their results' },
 	{ id: 'history', label: 'History', hint: 'See who changed which setting (view only)' }
 ];
+
+// what a role from before permissions could do; new permissions aren't added here, because nobody gave them to it
+const LEGACY_PERMISSIONS = ['general', 'categories', 'panels', 'tags', 'history'];
 
 /**
  * Whether the signed-in member can use a part of a server's settings.
@@ -31,14 +35,15 @@ export function can(guild, permission) {
 }
 
 /**
- * Dashboard roles from the API → form state. A role ID on its own (from before permissions) can do everything.
+ * Dashboard roles from the API → form state. A role ID on its own (from before permissions) can do what it
+ * always could.
  * @param {(string | { id: string, permissions: string[] })[] | null | undefined} roles
  * @returns {{ id: string, permissions: string[] }[]}
  */
 export function dashboardRolesToForm(roles) {
 	return (roles ?? []).map((role) =>
 		typeof role === 'string'
-			? { id: role, permissions: PERMISSIONS.map(({ id }) => id) }
+			? { id: role, permissions: [...LEGACY_PERMISSIONS] }
 			: { id: role.id, permissions: [...role.permissions] }
 	);
 }
