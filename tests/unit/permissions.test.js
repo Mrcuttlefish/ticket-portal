@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-	PERMISSIONS,
 	can,
 	dashboardRolesFromForm,
 	dashboardRolesToForm
@@ -14,10 +13,10 @@ test('can: what the bot sent, or everything from a bot without permissions', () 
 	assert.equal(can({}, 'general'), true);
 });
 
-test('dashboardRolesToForm: a role ID on its own can do everything', () => {
+test('dashboardRolesToForm: a role ID on its own can do what it always could', () => {
 	assert.deepEqual(dashboardRolesToForm(undefined), []);
 	assert.deepEqual(dashboardRolesToForm(['1', { id: '2', permissions: ['tags'] }]), [
-		{ id: '1', permissions: PERMISSIONS.map(({ id }) => id) },
+		{ id: '1', permissions: ['general', 'categories', 'panels', 'tags', 'history'] },
 		{ id: '2', permissions: ['tags'] }
 	]);
 });

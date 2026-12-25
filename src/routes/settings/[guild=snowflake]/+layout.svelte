@@ -19,6 +19,12 @@
 		},
 		{ href: `${base}/panels`, label: 'Panels', icon: 'fa-solid fa-sliders', permission: 'panels' },
 		{ href: `${base}/tags`, label: 'Tags', icon: 'fa-solid fa-tags', permission: 'tags' },
+		{
+			href: `${base}/polls`,
+			label: 'Polls',
+			icon: 'fa-solid fa-square-poll-horizontal',
+			permission: 'polls'
+		},
 		{ href: `${base}/feedback`, label: 'Feedback', icon: 'fa-solid fa-comments' },
 		// statistics are for Manage Server only (the bot refuses dashboard roles)
 		...(guild.viaDashboardRole
