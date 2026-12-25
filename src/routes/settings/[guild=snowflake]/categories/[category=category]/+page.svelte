@@ -244,7 +244,7 @@
 	const del = async () => {
 		try {
 			const confirmed = confirm(
-				`Delete "${category.name}"?\n\nThis also deletes every ticket in it, with their messages and feedback. It can't be undone.`
+				`Delete "${category.name}"?\n\nThis also deletes every ticket in it, with their messages and feedback. It can't be undone. Who anonymous people were is still stored privately.`
 			);
 			if (!confirmed) return false;
 			// error = null;
@@ -868,7 +868,8 @@
 					<div>
 						<h2 id="danger-title" class="text-lg font-bold">Delete this category</h2>
 						<p class="text-sm text-gray-500 dark:text-slate-400">
-							Also deletes every ticket in it, with their messages. This can't be undone.
+							Also deletes every ticket in it, with their messages. This can't be undone. Who
+							anonymous people were is still stored privately.
 						</p>
 					</div>
 					<button
