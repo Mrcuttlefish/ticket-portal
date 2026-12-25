@@ -76,7 +76,7 @@ test('errorMessage: the part that says what to do, with the names on the page', 
 
 test('settingsPages: only the pages someone can open', () => {
 	const ids = (guild) => settingsPages({ id: '1', ...guild }).map(({ id }) => id);
-	const all = ['general', 'categories', 'panels', 'tags', 'statistics', 'history', 'help'];
+	const all = ['general', 'categories', 'panels', 'tags', 'polls', 'statistics', 'history', 'help'];
 	assert.deepEqual(ids({}), all);
 	assert.deepEqual(ids({ dashboardPermissions: ['tags'], viaDashboardRole: true }), [
 		'tags',

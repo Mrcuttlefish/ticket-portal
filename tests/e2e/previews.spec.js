@@ -74,7 +74,7 @@ test.describe('opening message preview', () => {
 		await expect(closed.locator('[data-preview="buttons"]')).toContainText('Transcript');
 
 		// anonymous categories never show who closed it
-		await page.getByRole('checkbox', { name: /^Anonymous/ }).check();
+		await page.getByRole('checkbox', { name: /^Anonymous staff/ }).check();
 		await expect(closed.locator('.discord-mention')).toHaveText('@Staff');
 	});
 });

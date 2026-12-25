@@ -16,7 +16,8 @@ test.describe('pages render cleanly under the CSP', () => {
 		`/settings/${GUILD_ID}/tags`,
 		`/settings/${GUILD_ID}/statistics`,
 		`/settings/${GUILD_ID}/history`,
-		`/settings/${GUILD_ID}/help`
+		`/settings/${GUILD_ID}/help`,
+		`/settings/${GUILD_ID}/polls`
 	]) {
 		test(path, async ({ page, issues }) => {
 			const response = await page.goto(path);

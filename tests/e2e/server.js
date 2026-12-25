@@ -11,6 +11,7 @@ const requests = [];
 const tickets = f.portalTickets();
 // the server owner's ID; undefined behaves like an older bot that doesn't send ownerId
 let ownerId;
+const polls = f.polls();
 const messages = f.portalMessages();
 /** @type {Map<string, Set<import('node:http').ServerResponse>>} */
 const streams = new Map();
@@ -79,7 +80,12 @@ http
 					],
 					closedReason: ticket.closedReason ?? null,
 					feedback: null,
-					permissions: { isStaff: false, canReply: ticket.open, canClose: ticket.open }
+					permissions: {
+						isStaff: ticket.open,
+						canReply: ticket.open,
+						canReplyAnonymously: ticket.open,
+						canClose: ticket.open
+					}
 				});
 			}
 			if (sub === '/messages' && req.method === 'GET') {
@@ -88,7 +94,7 @@ http
 			if (sub === '/messages' && req.method === 'POST') {
 				if (req.headers['content-type'] !== 'application/json')
 					return json(res, 415, { error: 'JSON only' });
-				const { content } = JSON.parse(body);
+				const { anonymous, content } = JSON.parse(body);
 				if (!ticket.open)
 					return json(res, 403, { error: 'Forbidden', message: 'This ticket is closed.' });
 				if (!content || content.length > 2000)
@@ -99,9 +105,9 @@ http
 				const message = {
 					id: String(BigInt('500000000000000000') + BigInt(messages[id].length)),
 					author: {
-						id: f.user.id,
-						username: 'admin',
-						displayName: 'Admin',
+						id: anonymous ? '0' : f.user.id,
+						username: anonymous ? 'Staff' : 'admin',
+						displayName: anonymous ? 'Staff' : 'Admin',
 						avatar: null,
 						bot: false,
 						roleColour: null
@@ -158,7 +164,7 @@ http
 				categories: guild.stats.categories.map(({ id, name }) => ({ id, name })),
 				tags: guild.stats.tags
 			};
-			const all = ['general', 'categories', 'panels', 'tags', 'history'];
+			const all = ['general', 'categories', 'panels', 'tags', 'polls', 'history'];
 			// e2e_permissions=tags.panels limits what the role can do; without it, it can do everything
 			const only = (req.headers.cookie ?? '').match(/(?:^|;\s*)e2e_permissions=([\w.]+)/)?.[1];
 			const dashboardPermissions = only ? only.split('.') : all;
@@ -227,6 +233,38 @@ http
 		}
 		if (p === `${g}/panels` && req.method === 'POST') return json(res, 200, {});
 		if (p === `${g}/tags`) return json(res, 200, f.tags());
+		if (p === `${g}/polls` && req.method === 'GET')
+			return json(res, 200, { polls: polls, next: null });
+		if (p === `${g}/polls`) {
+			const { options, channel, ...poll } = JSON.parse(body);
+			return json(res, 200, {
+				...f.polls()[0],
+				...poll,
+				channel: f.channels.find(({ id }) => id === channel),
+				createdBy: poll.anonymous ? null : f.polls()[0].createdBy,
+				id: 'new',
+				options: options.map((label) => ({ label, votes: poll.anonymous ? null : 0 })),
+				voters: 0
+			});
+		}
+		const pollMatch = p.match(new RegExp(`^${g}/polls/([\\w-]+)(/close)?$`));
+		if (pollMatch) {
+			const poll = polls.find(({ id }) => id === pollMatch[1]);
+			if (!poll) return json(res, 404, { error: 'Not Found', message: 'Unknown poll' });
+			if (req.method === 'DELETE') return json(res, 200, true);
+			if (pollMatch[2]) {
+				const votes = [3, 1];
+				return json(res, 200, {
+					...poll,
+					closedAt: new Date().toISOString(),
+					options: poll.options.map(({ label }, i) => ({ label, votes: votes[i] }))
+				});
+			}
+			return json(res, 200, {
+				...poll,
+				voterList: [[{ id: '50', displayName: 'Alex', avatar: null }], []]
+			});
+		}
 		if (p === `${g}/statistics`) return json(res, 200, f.statistics());
 		if (p === `${g}/history`) return json(res, 200, f.history(url.searchParams));
 		if (p.startsWith(`${g}/tags/`)) return json(res, 200, JSON.parse(body || '{}'));

@@ -120,6 +120,7 @@ test('addAuthors names people from messages and knows the anonymous Staff user',
 	assert.equal(users['1'].displayName, 'Known');
 	assert.equal(users['2'].displayName, 'Helper');
 	assert.equal(users['0'].displayName, 'Staff');
+	assert.equal(addAuthors({}, [])['1'].displayName, 'Anonymous member');
 });
 
 test('avatarUrl turns archived hashes into CDN URLs and falls back to the default avatar', async () => {

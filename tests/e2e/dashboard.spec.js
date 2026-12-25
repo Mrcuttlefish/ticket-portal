@@ -174,6 +174,7 @@ test('pages fit on a phone', async ({ page }) => {
 		`${base}/categories/${CATEGORY_ID}`,
 		`${base}/panels`,
 		`${base}/tags`,
+		`${base}/polls`,
 		`${base}/help`
 	]) {
 		await openSettings(page, path);

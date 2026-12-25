@@ -202,6 +202,7 @@ export const LOG_EVENTS = [
 	['ticket.update', 'Tickets changed (topic, members, priority…)'],
 	['message.update', 'Messages edited'],
 	['message.delete', 'Messages deleted'],
+	['poll', 'Polls created, closed and deleted'],
 	['admin', 'Settings changes']
 ];
 

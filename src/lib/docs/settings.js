@@ -632,9 +632,21 @@ export const CATEGORY_DOCS = {
 	anonymous: {
 		section: 'extras',
 		label: 'Anonymous staff',
-		help: 'Staff messages are reposted by the bot under the name "Staff", so nobody can see who wrote them.',
+		help: 'The bot posts every staff reply as "Staff", so members can\'t see who answered.',
 		more: [
-			'Discord still shows who used a slash command, so staff should use the buttons instead. The real author is only kept in the bot’s own database and log files.'
+			'If this is off, staff can still choose to reply anonymously with `/anonymous`.',
+			'Discord can still show who used other slash commands, so staff should use the buttons instead.',
+			"Who really wrote a reply is only kept in the bot's own database and log files."
+		]
+	},
+	anonymousCreator: {
+		section: 'extras',
+		label: 'Anonymous members',
+		help: 'Staff and admins see whoever opens a ticket as "Anonymous member".',
+		more: [
+			'Members chat through direct messages with the bot, so they need to have those turned on.',
+			"Who they are is only kept in the bot's database, log files and the owner's export.",
+			'This applies to new tickets.'
 		]
 	},
 	suggestTags: {

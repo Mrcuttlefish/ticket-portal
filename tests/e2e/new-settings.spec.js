@@ -256,6 +256,14 @@ test.describe('category options', () => {
 		expect(body.anonymous).toBe(true);
 	});
 
+	test('anonymous members can be turned on', async ({ page, request }) => {
+		await openSettings(page, path);
+		await page.getByLabel('Anonymous members').check();
+		const body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
+		expect(body.anonymousCreator).toBe(true);
+		expect(body.anonymous).toBe(false);
+	});
+
 	test('tag suggestions can be turned on', async ({ page, request }) => {
 		await openSettings(page, path);
 		await page.getByLabel('Suggest tags').check();

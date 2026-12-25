@@ -27,6 +27,12 @@ const PAGES = [
 		description: 'Saved answers staff can send, or the bot can send for you'
 	},
 	{
+		id: 'polls',
+		label: 'Polls',
+		icon: 'fa-solid fa-square-poll-horizontal',
+		description: 'Ask your server a question, and see the results'
+	},
+	{
 		id: 'statistics',
 		label: 'Statistics',
 		icon: 'fa-solid fa-chart-column',

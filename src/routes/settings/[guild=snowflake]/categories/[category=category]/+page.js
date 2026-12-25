@@ -8,6 +8,7 @@ export async function load({ fetch, params }) {
 		body = {
 			channelName: 'ticket-{num}',
 			anonymous: false,
+			anonymousCreator: false,
 			suggestTags: false,
 			claiming: false,
 			description: '',

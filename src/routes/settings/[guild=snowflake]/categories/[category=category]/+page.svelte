@@ -322,7 +322,7 @@
 			}),
 			category,
 			colour: serverSettings.primaryColour,
-			creator: me,
+			creator: category.anonymousCreator ? { avatar: null, name: 'Anonymous member' } : me,
 			fields: previewFields,
 			footer: serverSettings.footer,
 			pingRoles: (category.pingRoles ?? [])
@@ -852,6 +852,7 @@
 
 			<Section {...section.extras}>
 				<Check name="category.anonymous" bind:checked={category.anonymous} />
+				<Check name="category.anonymousCreator" bind:checked={category.anonymousCreator} />
 				<Check name="category.suggestTags" bind:checked={category.suggestTags} />
 				<Check name="category.staffThread" bind:checked={category.staffThread} />
 				<Field name="category.creatorRoles" group>
