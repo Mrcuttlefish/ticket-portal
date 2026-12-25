@@ -1,4 +1,4 @@
-import { test, expect } from './helpers.js';
+import { test, expect, openSettings } from './helpers.js';
 import { GUILD_ID, CATEGORY_ID } from './fixtures.js';
 
 /** Submit the page's form and return the parsed body of the request it sends. */
@@ -22,12 +22,11 @@ test.describe('Ticket Tool parity (P3)', () => {
 		request,
 		issues
 	}) => {
-		await page.goto(`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
 		await expect(page.getByLabel('Thread channel')).toHaveCount(0);
 		await page.getByLabel('Tickets are').selectOption('THREAD');
 		await page.getByLabel('Thread channel').selectOption('3');
-		await page.getByLabel('When the creator leaves the server').selectOption('KEEP');
+		await page.getByLabel('When the member leaves the server').selectOption('KEEP');
 		await page.getByRole('button', { name: 'Add automation' }).click();
 		await page.getByLabel('Automation 1: after').fill('2h');
 		await page.getByLabel('Automation 1: tag').selectOption('refunds');
@@ -55,8 +54,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 	});
 
 	test('category: the defaults keep the old behaviour', async ({ page, request }) => {
-		await page.goto(`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
 		const body = await submitAndCapture(
 			page,
 			request,
@@ -72,8 +70,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 	});
 
 	test('general: dashboard roles and who can use each button', async ({ page, request }) => {
-		await page.goto(`/settings/${GUILD_ID}/general`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/general`);
 		const access = page.locator('#dashboard');
 		await expect(access.getByText('No roles yet')).toBeVisible();
 		await access.getByLabel('Add a role').selectOption('11');
@@ -98,8 +95,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 	test('general: a dashboard role with nothing ticked is explained, not saved', async ({
 		page
 	}) => {
-		await page.goto(`/settings/${GUILD_ID}/general`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/general`);
 		await page.locator('#dashboard').getByLabel('Add a role').selectOption('11');
 		await expect(page.getByText('Tick at least one thing this role can do.')).toBeVisible();
 		await page.getByRole('button', { name: 'Save changes' }).click();
@@ -123,7 +119,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 				await expect(page.locator(`a[href$="/${path}"]`)).toHaveCount(0);
 			}
 		};
-		await expect(page.locator('a[href$="/tags"]')).toBeVisible();
+		await expect(page.getByRole('listitem').locator('a[href$="/tags"]')).toBeVisible();
 		await hidden();
 		await page.goto(`/settings/${GUILD_ID}/tags`);
 		await page.waitForLoadState('networkidle');
@@ -141,16 +137,15 @@ test.describe('Ticket Tool parity (P3)', () => {
 		baseURL
 	}) => {
 		await context.addCookies([{ name: 'e2e_dashboard_role', value: '1', url: baseURL }]);
-		await page.goto(`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
 		const nav = page.getByRole('navigation', { name: 'Server settings' });
 		await expect(nav.getByRole('link', { name: 'History' })).toBeVisible();
 		await expect(nav.getByRole('link', { name: 'Statistics' })).toHaveCount(0);
-		await expect(page.getByLabel(/^Staff roles/)).toBeDisabled();
+		await expect(page.getByRole('listbox', { name: 'Staff roles' })).toBeDisabled();
 		await expect(
-			page.getByText(
-				'Roles that will be able to view tickets. Only members with Manage Server can change this.'
-			)
+			page
+				.locator('#setting-staffRoles')
+				.getByText('Only members with Manage Server can change this.')
 		).toBeVisible();
 	});
 
@@ -162,8 +157,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 		issues
 	}) => {
 		await context.addCookies([{ name: 'e2e_dashboard_role', value: '1', url: baseURL }]);
-		await page.goto(`/settings/${GUILD_ID}/general`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/general`);
 		await expect(page.getByTestId('destinations-locked')).toContainText(
 			'Only members with Manage Server can change the log and transcript settings'
 		);
@@ -173,7 +167,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 		await expect(page.getByLabel('Log channel')).toBeDisabled();
 		await expect(page.getByLabel('Transcript channel')).toBeDisabled();
 		await expect(
-			page.getByRole('checkbox', { name: /Send the transcript to the member/ })
+			page.getByRole('checkbox', { name: /^Send members their transcript/ })
 		).toBeDisabled();
 		// they can see the webhook URL, but not change it or the secret
 		await expect(page.getByRole('textbox', { name: /^URL/ })).toHaveValue(
@@ -213,8 +207,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 	test('without a dashboard role, the transcript, log and webhook settings can be changed', async ({
 		page
 	}) => {
-		await page.goto(`/settings/${GUILD_ID}/general`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/general`);
 		await expect(page.getByTestId('destinations-locked')).toHaveCount(0);
 		await expect(page.getByTestId('webhook-locked')).toHaveCount(0);
 		await expect(page.getByLabel('Log channel')).toBeEnabled();
@@ -232,15 +225,15 @@ test.describe('Ticket Tool parity (P3)', () => {
 		issues
 	}) => {
 		await context.addCookies([{ name: 'e2e_dashboard_role', value: '1', url: baseURL }]);
-		await page.goto(`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
 		await expect(page.getByLabel('Tickets are')).toBeDisabled();
-		await expect(page.getByLabel(/^Ping roles/)).toBeDisabled();
+		await expect(page.getByRole('listbox', { name: 'Ping roles' })).toBeDisabled();
 		await expect(
-			page.getByText('In thread tickets, pinged roles are added to the thread.')
+			page
+				.locator('#setting-pingRoles')
+				.getByText('Only members with Manage Server can change this.')
 		).toBeVisible();
-		await page.getByText('More options').click();
-		await expect(page.getByText('Ping rules')).toBeVisible();
+		await expect(page.getByText('Ping rules', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Add ping rule' })).toHaveCount(0);
 
 		// the rest still saves, without the settings the bot would refuse to change (the description finds this
@@ -248,7 +241,7 @@ test.describe('Ticket Tool parity (P3)', () => {
 		const description = `Saved with a dashboard role ${Date.now()}`;
 		await page.getByLabel('Description').fill(description);
 		await page.getByRole('button', { name: 'Save category' }).click();
-		await page.waitForURL(/\/categories\/?$/);
+		await page.waitForURL(/\/categories\/?(\?|$)/);
 		const requests = await (await request.get('/__requests')).json();
 		const sent = requests.find(
 			(r) =>
@@ -273,9 +266,9 @@ test.describe('Ticket Tool parity (P3)', () => {
 		await context.addCookies([{ name: 'e2e_dashboard_role', value: '1', url: baseURL }]);
 		await page.goto(`/settings/${GUILD_ID}`);
 		await page.waitForLoadState('networkidle');
-		await expect(page.getByRole('heading', { name: 'Tags', exact: true })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Response time' })).toHaveCount(0);
-		await expect(page.getByRole('heading', { name: 'Tickets', exact: true })).toHaveCount(0);
+		await expect(page.locator('dt', { hasText: /^Tags$/ })).toBeVisible();
+		await expect(page.locator('dt', { hasText: /^Response time$/ })).toHaveCount(0);
+		await expect(page.locator('dt', { hasText: /^Tickets$/ })).toHaveCount(0);
 		await page.goto(`/settings/${GUILD_ID}/categories`);
 		await page.waitForLoadState('networkidle');
 		await expect(page.getByText('Get help')).toBeVisible();
@@ -288,29 +281,27 @@ test.describe('Ticket Tool parity (P3)', () => {
 	}) => {
 		await page.goto(`/settings/${GUILD_ID}`);
 		await page.waitForLoadState('networkidle');
-		await expect(page.getByRole('heading', { name: 'Response time' })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Tickets', exact: true })).toBeVisible();
+		await expect(page.locator('dt', { hasText: /^Response time$/ })).toBeVisible();
+		await expect(page.locator('dt', { hasText: /^Tickets$/ })).toBeVisible();
 		await page.goto(`/settings/${GUILD_ID}/categories`);
 		await page.waitForLoadState('networkidle');
 		await expect(page.getByText(/5m\s+response/)).toBeVisible();
 	});
 
 	test('without a dashboard role, Statistics and staff roles are there', async ({ page }) => {
-		await page.goto(`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/categories/${CATEGORY_ID}`);
 		const nav = page.getByRole('navigation', { name: 'Server settings' });
 		await expect(nav.getByRole('link', { name: 'Statistics' })).toBeVisible();
-		await expect(page.getByLabel(/^Staff roles/)).toBeEnabled();
+		await expect(page.getByRole('listbox', { name: 'Staff roles' })).toBeEnabled();
 		await expect(page.getByLabel('Tickets are')).toBeEnabled();
-		await expect(page.getByLabel(/^Ping roles/)).toBeEnabled();
-		await page.getByText('More options').click();
+		await expect(page.getByRole('listbox', { name: 'Ping roles' })).toBeEnabled();
 		await expect(page.getByRole('button', { name: 'Add ping rule' })).toBeVisible();
 	});
 
 	test('tags: wildcard triggers and DMs are saved', async ({ page, request }) => {
 		await page.goto(`/settings/${GUILD_ID}/tags`);
 		await page.waitForLoadState('networkidle');
-		await page.getByText('Click to expand').first().click();
+		await page.getByRole('button', { name: /^password/ }).click();
 		const form = page.locator('form#\\31 ');
 		await form.getByLabel('Trigger type').selectOption('WILDCARD');
 		await form.getByRole('checkbox', { name: /Send in a DM/ }).check();

@@ -1,4 +1,4 @@
-import { test, expect } from './helpers.js';
+import { test, expect, openSettings } from './helpers.js';
 import { GUILD_ID, CATEGORY_ID } from './fixtures.js';
 
 const PAYLOAD = '<img src=x onerror=alert(document.domain)>';
@@ -12,7 +12,12 @@ test.describe('pages render cleanly under the CSP', () => {
 		`/settings/${GUILD_ID}/categories`,
 		`/settings/${GUILD_ID}/categories/${CATEGORY_ID}`,
 		`/settings/${GUILD_ID}/categories/new`,
-		`/settings/${GUILD_ID}/panels`
+		`/settings/${GUILD_ID}/panels`,
+		`/settings/${GUILD_ID}/tags`,
+		`/settings/${GUILD_ID}/statistics`,
+		`/settings/${GUILD_ID}/history`,
+		`/settings/${GUILD_ID}/help`,
+		`/settings/${GUILD_ID}/polls`
 	]) {
 		test(path, async ({ page, issues }) => {
 			const response = await page.goto(path);
@@ -102,8 +107,7 @@ test('a bad locale cookie falls back instead of crashing', async ({ page, contex
 
 test.describe('markdown previews escape HTML', () => {
 	test('opening message and channel name previews', async ({ page, issues }) => {
-		await page.goto(`/settings/${GUILD_ID}/categories/new`);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, `/settings/${GUILD_ID}/categories/new`);
 		const textareas = page.locator('textarea:visible');
 		const count = await textareas.count();
 		for (let i = 0; i < count; i++)

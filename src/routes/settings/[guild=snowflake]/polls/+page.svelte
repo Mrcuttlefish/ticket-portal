@@ -1,6 +1,7 @@
 <script>
 	import { toasts, ToastContainer, BootstrapToast } from 'svelte-toasts';
 	import ErrorBox from '$components/ErrorBox.svelte';
+	import PageHeader from '$components/settings/PageHeader.svelte';
 	import Hint from '$components/settings/Hint.svelte';
 	import PollCard from '$components/settings/PollCard.svelte';
 	import {
@@ -75,16 +76,15 @@
 	<title>Polls - {data.guild?.name ?? 'Discord Tickets'}</title>
 </svelte:head>
 
-<div class="mx-auto mb-6 max-w-5xl px-4">
-	<h1 class="text-3xl font-bold">Polls</h1>
-	<p class="text-gray-500 dark:text-slate-400">
+<div class="mx-auto max-w-5xl">
+	<PageHeader title="Polls">
 		Ask your server a question. Staff can also use <span class="font-mono">/poll create</span> in Discord.
-	</p>
+	</PageHeader>
 </div>
 {#if error}
 	{#key error}<ErrorBox {error} />{/key}
 {/if}
-<div class="mx-auto flex max-w-5xl flex-col-reverse gap-8 px-4 pb-12 lg:flex-row lg:items-start">
+<div class="mx-auto flex max-w-5xl flex-col-reverse gap-8 pb-12 lg:flex-row lg:items-start">
 	<section class="flex w-full min-w-0 flex-col gap-4" aria-label="Polls">
 		{#each polls as poll, i (poll.id)}
 			<PollCard

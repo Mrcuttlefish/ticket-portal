@@ -1,46 +1,30 @@
 <script>
 	import { page } from '$app/stores';
-	import { can } from '$lib/util/permissions';
+	import { settingsPages } from '$lib/util/pages';
 
 	/** @type {{data: any, children?: import('svelte').Snippet}} */
 	let { data, children } = $props();
 
 	const { guild } = data;
 	const base = `/settings/${guild.id}`;
-	// `permission` is what a dashboard role needs to open the page; the bot refuses the page's requests without it
-	const allTabs = [
+	const tabs = [
 		{ href: base, label: 'Overview', icon: 'fa-solid fa-house', exact: true },
-		{ href: `${base}/general`, label: 'General', icon: 'fa-solid fa-gears', permission: 'general' },
-		{
-			href: `${base}/categories`,
-			label: 'Categories',
-			icon: 'fa-solid fa-list',
-			permission: 'categories'
-		},
-		{ href: `${base}/panels`, label: 'Panels', icon: 'fa-solid fa-sliders', permission: 'panels' },
-		{ href: `${base}/tags`, label: 'Tags', icon: 'fa-solid fa-tags', permission: 'tags' },
-		{
-			href: `${base}/polls`,
-			label: 'Polls',
-			icon: 'fa-solid fa-square-poll-horizontal',
-			permission: 'polls'
-		},
-		{ href: `${base}/feedback`, label: 'Feedback', icon: 'fa-solid fa-comments' },
-		// statistics are for Manage Server only (the bot refuses dashboard roles)
-		...(guild.viaDashboardRole
-			? []
-			: [{ href: `${base}/statistics`, label: 'Statistics', icon: 'fa-solid fa-chart-column' }]),
-		{
-			href: `${base}/history`,
-			label: 'History',
-			icon: 'fa-solid fa-clock-rotate-left',
-			permission: 'history'
-		}
+		...settingsPages(guild)
 	];
-	const tabs = allTabs.filter((tab) => !tab.permission || can(guild, tab.permission));
 	const active = (tab) =>
 		tab.exact ? $page.url.pathname === tab.href : $page.url.pathname.startsWith(tab.href);
 	const portalHref = `/${BigInt(guild.id).toString(36)}/tickets`;
+
+	// on phones the tabs scroll sideways, so make sure the current one is in view
+	const showCurrent = (node, current) => {
+		const update = (current) => {
+			const bar = node.closest('nav');
+			if (current && bar)
+				bar.scrollLeft = node.offsetLeft - (bar.clientWidth - node.offsetWidth) / 2;
+		};
+		update(current);
+		return { update };
+	};
 </script>
 
 <nav
@@ -54,6 +38,7 @@
 	{#each tabs as tab}
 		<a
 			href={tab.href}
+			use:showCurrent={active(tab)}
 			aria-current={active(tab) ? 'page' : undefined}
 			class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition {active(
 				tab

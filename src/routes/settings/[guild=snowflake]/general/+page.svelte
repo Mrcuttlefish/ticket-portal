@@ -2,10 +2,18 @@
 	import { page } from '$app/stores';
 	import WorkingHours from '$components/settings/WorkingHours.svelte';
 	import ButtonCustomiser from '$components/settings/ButtonCustomiser.svelte';
-	import DashboardAccess from '$components/settings/DashboardAccess.svelte';
+	import RoleSelect from '$components/settings/RoleSelect.svelte';
 	import HolidayPicker from '$components/settings/HolidayPicker.svelte';
 	import Section from '$components/settings/Section.svelte';
+	import SectionNav from '$components/settings/SectionNav.svelte';
+	import PageHeader from '$components/settings/PageHeader.svelte';
+	import Field from '$components/settings/Field.svelte';
+	import Check from '$components/settings/Check.svelte';
 	import Hint from '$components/settings/Hint.svelte';
+	import UnsavedChanges from '$components/settings/UnsavedChanges.svelte';
+	import { GENERAL_SECTIONS } from '$lib/docs/settings';
+	import { trackChanges } from '$lib/util/changes.svelte.js';
+	import { openAround, revealHash } from '$lib/util/reveal';
 	import SaveBar from '$components/settings/SaveBar.svelte';
 	import {
 		DESTINATIONS,
@@ -23,8 +31,9 @@
 		workingHoursToForm
 	} from '$lib/util/settings';
 	import { dashboardRolesFromForm, dashboardRolesToForm } from '$lib/util/permissions';
-	import { onMount } from 'svelte';
-	import { beforeNavigate } from '$app/navigation';
+	import DashboardAccess from '$components/settings/DashboardAccess.svelte';
+	import { canOpen } from '$lib/util/pages';
+	import { onMount, tick } from 'svelte';
 	import ErrorBox from '$components/ErrorBox.svelte';
 	/**
 	 * @typedef {Object} Props
@@ -33,23 +42,6 @@
 
 	/** @type {Props} */
 	let { data } = $props();
-
-	let modified = $state(false);
-
-	beforeNavigate((navigation) => {
-		if (modified && !confirm('You have unsaved changes; are you sure you want to leave?')) {
-			navigation.cancel();
-		}
-	});
-
-	onMount(() => {
-		window.addEventListener('beforeunload', (event) => {
-			if (modified) {
-				event.preventDefault();
-				event.returnValue = '';
-			}
-		});
-	});
 
 	let { settings, channels, locales, roles } = $state(data);
 
@@ -86,22 +78,58 @@
 	let webhookSecret = $state('');
 	let removeWebhookSecret = $state(false);
 
-	let autoTag = $state(Array.isArray(settings.autoTag) ? 'custom' : settings.autoTag); // there are 2 inputs for autoTag, need separate variables
+	// autoTag is either a list of channels or a word, so there are 2 inputs for it
+	let autoTag = $state(Array.isArray(settings.autoTag) ? 'custom' : settings.autoTag);
+	let autoTagChannels = $state(Array.isArray(settings.autoTag) ? [...settings.autoTag] : []);
 	let error = $state(null);
 	let loading = $state(false);
 	let saved = $state(false);
 	// the layout setting as last saved (not the unsaved checkbox), so admins can see it took effect
 	let savedComponentsV2 = $state(settings.componentsV2 === true);
 
+	const changes = trackChanges(() => ({
+		autoTag,
+		autoTagChannels,
+		buttonAccess,
+		removeWebhookSecret,
+		settings,
+		webhookSecret
+	}));
+	onMount(async () => {
+		await tick(); // the inputs can tidy values up when they're first shown
+		changes.markSaved();
+		revealHash('general');
+	});
+
+	const localeName = (locale) => {
+		try {
+			const name = new Intl.DisplayNames([locale], { type: 'language' }).of(locale);
+			return `${name} (${locale})`;
+		} catch {
+			return locale;
+		}
+	};
+
+	// a preview of a hex code or colour name; empty if the browser doesn't know the name
+	const swatch = (colour) => {
+		const text = String(colour ?? '').trim();
+		if (/^blurple$/i.test(text)) return '#5865f2';
+		return CSS.supports('color', text) ? text : 'transparent';
+	};
+
+	const base = `/settings/${data.guild?.id ?? $page.params.guild}`;
+	const section = Object.fromEntries(GENERAL_SECTIONS.map((s) => [s.id, s]));
+
 	const submit = async (event) => {
 		event?.preventDefault();
+		const submitted = changes.snapshot();
 		try {
 			saved = false;
 			// error = null;
 			loading = true;
 			const json = { ...settings };
-			json.autoClose = inputToDuration(settings.autoClose, { field: 'Auto close after' });
-			json.staleAfter = inputToDuration(settings.staleAfter, { field: 'Stale after' });
+			json.autoClose = inputToDuration(settings.autoClose, { field: 'Close after' });
+			json.staleAfter = inputToDuration(settings.staleAfter, { field: 'Remind after' });
 			json.holidays = normaliseHolidays(settings.holidays);
 			json.ticketNumberOffset = Number(settings.ticketNumberOffset) || 0;
 			if (viaDashboardRole) {
@@ -118,8 +146,7 @@
 				if (settings.logChannel === '') json.logChannel = null;
 				if (settings.transcriptChannel === '') json.transcriptChannel = null;
 			}
-			if (autoTag !== 'custom') json.autoTag = autoTag;
-			else if (!Array.isArray(settings.autoTag)) json.autoTag = []; // it only updates if you select (and optionally deselect) a channel
+			json.autoTag = autoTag === 'custom' ? autoTagChannels : autoTag;
 			json.workingHours = workingHoursFromForm(settings.workingHours);
 			json.buttons = buttonsFromForm(settings.buttons, buttonAccess);
 			json.userLimit = Math.max(0, Math.min(100, Number(settings.userLimit) || 0));
@@ -137,14 +164,17 @@
 			if (!response.ok) {
 				throw body;
 			} else {
-				modified = false;
+				changes.markSaved(submitted);
 				saved = true;
 				savedComponentsV2 = body.componentsV2 === true;
 				error = null;
 				loading = false;
 				hadWebhookSecret = !removeWebhookSecret && (hadWebhookSecret || !!webhookSecret);
-				webhookSecret = '';
-				removeWebhookSecret = false;
+				if (webhookSecret || removeWebhookSecret) {
+					webhookSecret = '';
+					removeWebhookSecret = false;
+					changes.markSaved();
+				}
 			}
 		} catch (err) {
 			loading = false;
@@ -161,446 +191,286 @@
 	<title>General settings - {data.guild?.name ?? 'Discord Tickets'}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-3xl">
-	<h1 class="mb-1 text-3xl font-bold">General settings</h1>
-	<p class="mb-6 text-gray-500 dark:text-slate-400">
-		These apply to every category unless a category overrides them.
-		<a
-			href="https://discordtickets.app/configuration/general"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="text-blurple hover:underline">Documentation</a
-		>
-	</p>
+<UnsavedChanges modified={changes.modified} />
+
+{#snippet channelSelect(field)}
+	<select
+		class="input form-multiselect"
+		disabled={viaDashboardRole}
+		aria-label={field === 'logChannel' ? 'Log channel' : 'Transcript channel'}
+		bind:value={settings[field]}
+	>
+		<option value="">None</option>
+		{#each channels as channel (channel.id)}
+			<option value={channel.id}>#{channel.name}</option>
+		{/each}
+	</select>
+{/snippet}
+
+<div class="mx-auto max-w-5xl">
+	<PageHeader title="General settings" help="{base}/help">
+		These apply to the whole server. Each category can change some of them for itself.
+	</PageHeader>
 	{#if error}
 		<ErrorBox {error} />
 	{/if}
-	<form
-		onsubmit={submit}
-		oninput={() => ((modified = true), (saved = false))}
-		onchange={() => ((modified = true), (saved = false))}
-		class="flex flex-col gap-6"
-	>
-		<Section id="tickets" title="Tickets" icon="fa-solid fa-ticket">
-			<label for="closeRequests" class="flex items-start gap-3 font-medium">
-				<input
-					type="checkbox"
-					id="closeRequests"
-					class="form-checkbox mt-1"
-					bind:checked={settings.closeRequests}
-				/>
-				<span>
-					Close requests
-					<Hint>
-						Ask the ticket creator to confirm when staff use /close or the close button. When off,
-						tickets close straight away.
-					</Hint>
-				</span>
-			</label>
-			<div class="flex flex-col gap-2">
-				<p class="font-medium">Buttons on the opening message</p>
-				<label for="claimButton" class="flex items-center gap-3 text-base">
-					<input
-						type="checkbox"
-						id="claimButton"
-						class="form-checkbox"
-						bind:checked={settings.claimButton}
-					/>
-					Claim / unclaim (only in categories with claiming on)
-				</label>
-				<label for="closeButton" class="flex items-center gap-3 text-base">
-					<input
-						type="checkbox"
-						id="closeButton"
-						class="form-checkbox"
-						bind:checked={settings.closeButton}
-					/>
-					Close
-				</label>
-			</div>
-			<label for="archive" class="flex items-start gap-3 font-medium">
-				<input
-					type="checkbox"
-					id="archive"
-					class="form-checkbox mt-1"
-					bind:checked={settings.archive}
-				/>
-				<span>
-					Archive messages
-					<Hint>Save ticket messages so transcripts can be viewed after the ticket closes.</Hint>
-				</span>
-			</label>
-			<label class="font-medium">
-				Ticket number offset
-				<input
-					type="number"
-					min="0"
-					max="1000000000"
-					step="1"
-					class="input form-input"
-					bind:value={settings.ticketNumberOffset}
-				/>
-				<Hint
-					>Start numbering from here, e.g. when moving from another bot. Numbers never go backwards.</Hint
-				>
-			</label>
-			<label class="font-medium">
-				Blocklist
-				<select
-					multiple
-					class="input form-multiselect h-36 font-normal"
-					bind:value={settings.blocklist}
-				>
-					{#each roles as role}
-						<option value={role.id} class="m-1 rounded p-1" style={role._style}>
-							{role.unicodeEmoji || ''}
-							{role.name}
-						</option>
-					{/each}
-				</select>
-				<Hint>Members with these roles can't open tickets. Hold Ctrl or ⌘ to select several.</Hint>
-			</label>
-			<label class="font-medium">
-				Open tickets per member
-				<input
-					type="number"
-					min="0"
-					max="100"
-					step="1"
-					class="input form-input"
-					bind:value={settings.userLimit}
-				/>
-				<Hint
-					>Across all categories. 0 means no server-wide limit (category limits still apply).</Hint
-				>
-			</label>
-			<div class="flex flex-col gap-2">
-				<p class="font-medium">When staff move a ticket with /move</p>
-				<label for="moveRelease" class="flex items-center gap-3 text-base">
-					<input
-						type="checkbox"
-						id="moveRelease"
-						class="form-checkbox"
-						bind:checked={settings.moveRelease}
-					/>
-					Release the claim
-				</label>
-				<label for="moveResend" class="flex items-center gap-3 text-base">
-					<input
-						type="checkbox"
-						id="moveResend"
-						class="form-checkbox"
-						bind:checked={settings.moveResend}
-					/>
-					Send the new category's opening message again
-				</label>
-			</div>
-		</Section>
-
-		<Section id="automation" title="Reminders and auto-close" icon="fa-solid fa-clock">
-			<label class="font-medium">
-				Stale after
-				<input
-					type="text"
-					class="input form-input"
-					placeholder="e.g. 2d (blank turns it off)"
-					bind:value={settings.staleAfter}
-				/>
-				<Hint>Remind members and staff when a ticket has had no reply for this long.</Hint>
-			</label>
-			<label class="font-medium">
-				Auto close after
-				<input
-					type="text"
-					class="input form-input"
-					placeholder="e.g. 12h (blank turns it off)"
-					bind:value={settings.autoClose}
-				/>
-				<Hint>Close stale tickets and unanswered close requests after this long.</Hint>
-			</label>
-			<label for="ghostPing" class="flex items-start gap-3 font-medium">
-				<input
-					type="checkbox"
-					id="ghostPing"
-					class="form-checkbox mt-1"
-					bind:checked={settings.ghostPing}
-				/>
-				<span>
-					Ghost ping
-					<Hint>
-						When staff reply and the creator has been quiet for 5 minutes, ping them and delete the
-						ping straight away (once until they reply).
-					</Hint>
-				</span>
-			</label>
-		</Section>
-
-		<Section
-			id="working-hours"
-			title="Working hours and holidays"
-			icon="fa-solid fa-business-time"
-			description="Shown in the opening message so members know when to expect a reply. Leave a day empty for a day off."
+	<div class="grid grid-cols-1 gap-8 lg:grid-cols-[13rem,minmax(0,1fr)]">
+		<SectionNav sections={GENERAL_SECTIONS} />
+		<form
+			onsubmit={submit}
+			oninvalidcapture={(event) => openAround(event.target)}
+			class="flex flex-col gap-6"
 		>
-			<WorkingHours bind:value={settings.workingHours} />
-			<div>
-				<p class="font-medium">Holidays</p>
-				<Hint
-					>Whole days off in the timezone above. The opening message says when staff are back.</Hint
-				>
-				<div class="mt-2"><HolidayPicker bind:value={settings.holidays} /></div>
-			</div>
-		</Section>
+			<Section {...section.tickets}>
+				<Check name="general.closeRequests" bind:checked={settings.closeRequests} />
+				<Check name="general.closeButton" bind:checked={settings.closeButton} />
+				<Check name="general.claimButton" bind:checked={settings.claimButton} />
+				<Check name="general.archive" bind:checked={settings.archive} />
+				<Field name="general.userLimit">
+					<input
+						type="number"
+						min="0"
+						max="100"
+						step="1"
+						class="input form-input"
+						bind:value={settings.userLimit}
+					/>
+				</Field>
+				<Field name="general.blocklist" group>
+					<RoleSelect {roles} label="Blocked roles" bind:value={settings.blocklist} />
+				</Field>
+				<Check name="general.moveRelease" bind:checked={settings.moveRelease} />
+				<Check name="general.moveResend" bind:checked={settings.moveResend} />
+				<Field name="general.ticketNumberOffset">
+					<input
+						type="number"
+						min="0"
+						max="1000000000"
+						step="1"
+						class="input form-input"
+						bind:value={settings.ticketNumberOffset}
+					/>
+				</Field>
+			</Section>
 
-		<Section id="appearance" title="Language and appearance" icon="fa-solid fa-palette">
-			<label class="font-medium">
-				Language
-				<select class="input form-multiselect" bind:value={settings.locale}>
-					{#each locales as locale}
-						<option value={locale}>{locale}</option>
-					{/each}
-				</select>
-			</label>
-			<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-				<label class="font-medium">
-					Primary colour
-					<input type="text" class="input form-input" bind:value={settings.primaryColour} />
-				</label>
-				<label class="font-medium">
-					Success colour
-					<input type="text" class="input form-input" bind:value={settings.successColour} />
-				</label>
-				<label class="font-medium">
-					Error colour
-					<input type="text" class="input form-input" bind:value={settings.errorColour} />
-				</label>
-			</div>
-			<Hint>Colours can be hex (#5865F2) or a Discord colour name (Blurple, Red, …).</Hint>
-			<label for="componentsV2" class="flex items-start gap-3 font-medium">
-				<input
-					type="checkbox"
-					id="componentsV2"
-					class="form-checkbox mt-1"
-					bind:checked={settings.componentsV2}
-				/>
-				<span>
-					Use Discord's new message layout
-					<Hint
-						>Opening messages and panels use Discord's newer layout components instead of embeds.
-						Panels sent this way can't be changed back into embed panels later.</Hint
-					>
-					<p class="mt-1 text-sm font-normal" data-testid="layout-status">
-						{#if savedComponentsV2}
-							<span class="text-green-600 dark:text-green-400"
-								><i class="fa-solid fa-circle-check"></i> On for this server.</span
-							>
-							New tickets and new panels use it. To switch a panel you already sent,
-							<a href="../panels" class="text-blurple hover:underline"
-								>update it on the Panels page</a
-							>.
-						{:else}
-							<span class="text-gray-500 dark:text-slate-400"
-								>Off: the bot uses classic embeds.</span
-							>
-						{/if}
-					</p>
-				</span>
-			</label>
-			<label class="font-medium">
-				Footer
-				<input type="text" class="input form-input" maxlength="2048" bind:value={settings.footer} />
-				<Hint>Text at the bottom of the bot's embeds.</Hint>
-			</label>
-		</Section>
+			<Section {...section.automation}>
+				<Field name="general.staleAfter">
+					<input
+						type="text"
+						class="input form-input"
+						placeholder="Off. For example 2d"
+						bind:value={settings.staleAfter}
+					/>
+				</Field>
+				<Field name="general.autoClose">
+					<input
+						type="text"
+						class="input form-input"
+						placeholder="Off. For example 12h"
+						bind:value={settings.autoClose}
+					/>
+				</Field>
+				<Check name="general.ghostPing" bind:checked={settings.ghostPing} />
+			</Section>
 
-		<Section
-			id="buttons"
-			title="Buttons"
-			icon="fa-solid fa-hand-pointer"
-			description="Change the label, emoji and colour of the bot's buttons. Leave a box empty to keep the default."
-		>
-			<ButtonCustomiser {roles} bind:value={settings.buttons} bind:access={buttonAccess} />
-			<Hint
-				>Emoji can be a unicode emoji, a name like :tickets:, or a custom emoji like
-				&lt;:name:123456789012345678&gt;. Members with Manage Server can always use every button.</Hint
-			>
-		</Section>
-
-		<Section
-			id="dashboard"
-			title="Dashboard access"
-			icon="fa-solid fa-user-gear"
-			description="Let roles use this dashboard without the Manage Server permission, and choose what each one can do."
-		>
-			<DashboardAccess
-				{roles}
-				disabled={viaDashboardRole}
-				onmodified={() => ((modified = true), (saved = false))}
-				bind:value={settings.dashboardRoles}
-			/>
-		</Section>
-
-		<Section id="channels" title="Channels" icon="fa-solid fa-hashtag">
-			{#if viaDashboardRole}
-				<p class="text-sm text-gray-500 dark:text-slate-400" data-testid="destinations-locked">
-					<i class="fa-solid fa-lock mr-1"></i>Only members with Manage Server can change the log
-					and transcript settings, because they decide where every ticket goes.
-				</p>
-			{/if}
-			<label class="font-medium">
-				Log channel
-				<select
-					class="input form-multiselect"
-					disabled={viaDashboardRole}
-					bind:value={settings.logChannel}
-				>
-					<option value="">None</option>
-					{#each channels as channel}
-						<option value={channel.id}>#{channel.name}</option>
-					{/each}
-				</select>
-				<Hint>Where the bot logs ticket and settings changes.</Hint>
-			</label>
-			{#if settings.logChannel}
-				<fieldset>
-					<legend class="font-medium">Logged events</legend>
-					<div class="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
-						{#each LOG_EVENTS as [event, label] (event)}
-							<label class="flex items-center gap-2 font-normal">
-								<input
-									type="checkbox"
-									class="form-checkbox"
-									disabled={viaDashboardRole}
-									checked={!settings.logExclude.includes(event)}
-									onchange={(e) => {
-										settings.logExclude = e.currentTarget.checked
-											? settings.logExclude.filter((x) => x !== event)
-											: [...settings.logExclude, event];
-									}}
-								/>
-								{label}
-							</label>
-						{/each}
+			<Section {...section['working-hours']}>
+				<Field name="general.workingHours" group>
+					<div class="mt-2 flex flex-col gap-4">
+						<WorkingHours bind:value={settings.workingHours} />
 					</div>
-					<Hint
-						>Unticked events aren't posted to the log channel. The bot's own log still has them.</Hint
-					>
-				</fieldset>
-			{/if}
-			<label class="font-medium">
-				Transcript channel
-				<select
-					class="input form-multiselect"
-					disabled={viaDashboardRole}
-					bind:value={settings.transcriptChannel}
-				>
-					<option value="">None</option>
-					{#each channels as channel}
-						<option value={channel.id}>#{channel.name}</option>
-					{/each}
-				</select>
-				<Hint
-					>When a ticket closes, its transcript (an HTML file) is posted here. Needs archiving.</Hint
-				>
-			</label>
-			<label for="transcriptDm" class="flex items-start gap-3 font-medium">
-				<input
-					type="checkbox"
-					id="transcriptDm"
-					class="form-checkbox mt-1"
+				</Field>
+				<Field name="general.holidays" group>
+					<HolidayPicker bind:value={settings.holidays} />
+				</Field>
+			</Section>
+
+			<Section {...section.channels}>
+				{#if viaDashboardRole}
+					<p class="text-sm text-gray-500 dark:text-slate-400" data-testid="destinations-locked">
+						<i class="fa-solid fa-lock mr-1"></i>Only members with Manage Server can change the log
+						and transcript settings, because they decide where every ticket goes.
+					</p>
+				{/if}
+				<Field name="general.logChannel">{@render channelSelect('logChannel')}</Field>
+				{#if settings.logChannel}
+					<Field name="general.logExclude" group>
+						<div class="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
+							{#each LOG_EVENTS as [event, label] (event)}
+								<label class="flex items-center gap-2 font-normal">
+									<input
+										type="checkbox"
+										class="form-checkbox"
+										disabled={viaDashboardRole}
+										checked={!settings.logExclude.includes(event)}
+										onchange={(e) => {
+											settings.logExclude = e.currentTarget.checked
+												? settings.logExclude.filter((x) => x !== event)
+												: [...settings.logExclude, event];
+										}}
+									/>
+									{label}
+								</label>
+							{/each}
+						</div>
+					</Field>
+				{/if}
+				<Field name="general.transcriptChannel">{@render channelSelect('transcriptChannel')}</Field>
+				<Check
+					name="general.transcriptDm"
 					disabled={viaDashboardRole}
 					bind:checked={settings.transcriptDm}
 				/>
-				<span>
-					Send the transcript to the member
-					<Hint
-						>Attach the transcript file to the message the member gets when their ticket closes.</Hint
-					>
-				</span>
-			</label>
-			<label class="font-medium">
-				Auto tag
-				<select class="input form-multiselect block font-normal" bind:value={autoTag}>
-					<option value="custom">Specific channels</option>
-					<option value="ticket">Only ticket channels</option>
-					<option value="!ticket">All non-ticket channels</option>
-					<option value="all">All channels</option>
-				</select>
-				<Hint>Where the bot replies automatically when a message matches a tag.</Hint>
-			</label>
-			{#if autoTag === 'custom'}
-				<label class="font-medium">
-					Auto tag channels
-					<select
-						multiple
-						class="input form-multiselect h-36 font-normal"
-						bind:value={settings.autoTag}
-					>
-						{#each channels as channel}
-							<option value={channel.id} class="m-1 rounded p-1">#{channel.name}</option>
+				{#if !settings.archive && (settings.transcriptChannel || settings.transcriptDm)}
+					<p class="text-sm text-orange-600 dark:text-orange-400" role="status">
+						<i class="fa-solid fa-triangle-exclamation mr-1"></i>"Save messages" is off, so there
+						are no transcripts to send.
+					</p>
+				{/if}
+			</Section>
+
+			<Section {...section['auto-replies']}>
+				<Field name="general.autoTag">
+					<select class="input form-multiselect block font-normal" bind:value={autoTag}>
+						<option value="custom">Only in the channels I choose</option>
+						<option value="ticket">In all tickets</option>
+						<option value="!ticket">Everywhere except tickets</option>
+						<option value="all">Everywhere</option>
+					</select>
+				</Field>
+				{#if autoTag === 'custom'}
+					<div>
+						<p class="font-medium">Channels</p>
+						<RoleSelect
+							roles={channels}
+							prefix="#"
+							label="Auto tag channels"
+							bind:value={autoTagChannels}
+						/>
+						{#if autoTagChannels.length === 0}
+							<Hint>With no channels chosen, tags never reply automatically.</Hint>
+						{/if}
+					</div>
+				{/if}
+			</Section>
+
+			<Section {...section.appearance}>
+				<Field name="general.locale">
+					<select class="input form-multiselect" bind:value={settings.locale}>
+						{#each locales as locale (locale)}
+							<option value={locale}>{localeName(locale)}</option>
 						{/each}
 					</select>
-				</label>
-			{/if}
-		</Section>
-
-		<Section
-			id="webhook"
-			title="Webhook"
-			icon="fa-solid fa-plug"
-			description="The bot sends a JSON POST here when a ticket is opened or closed."
-		>
-			{#if viaDashboardRole}
-				<p class="text-sm text-gray-500 dark:text-slate-400" data-testid="webhook-locked">
-					<i class="fa-solid fa-lock mr-1"></i>Only members with Manage Server can change the
-					webhook, because the bot sends it the details of every ticket.
-				</p>
-			{/if}
-			<label class="font-medium">
-				URL
-				<input
-					type="url"
-					inputmode="url"
-					placeholder={viaDashboardRole ? 'None' : 'https://example.com/tickets'}
-					autocomplete="off"
-					class="input form-input"
-					disabled={viaDashboardRole}
-					bind:value={settings.webhookUrl}
-				/>
-				<Hint>Must be HTTPS. Leave blank to turn webhooks off.</Hint>
-			</label>
-			<label class="font-medium">
-				Secret
-				<input
-					type="password"
-					autocomplete="new-password"
-					placeholder={hadWebhookSecret
-						? viaDashboardRole
-							? 'Saved (hidden)'
-							: 'Saved (hidden). Type to replace it'
-						: viaDashboardRole
-							? 'None'
-							: 'Optional'}
-					disabled={removeWebhookSecret || viaDashboardRole}
-					class="input form-input"
-					bind:value={webhookSecret}
-				/>
-				<Hint
-					>With a secret, the body is signed with HMAC-SHA256 in the X-Signature-256 header.</Hint
-				>
-			</label>
-			{#if hadWebhookSecret && !viaDashboardRole}
-				<label for="removeWebhookSecret" class="flex items-center gap-3 text-base">
+				</Field>
+				<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+					{#each ['primaryColour', 'successColour', 'errorColour'] as colour (colour)}
+						<Field name="general.{colour}">
+							<div class="flex items-center gap-2">
+								<span
+									class="h-8 w-8 shrink-0 rounded-md border border-gray-300 dark:border-slate-600"
+									style="background-color: {swatch(settings[colour])}"
+									aria-hidden="true"
+								></span>
+								<input type="text" class="input form-input" bind:value={settings[colour]} />
+							</div>
+						</Field>
+					{/each}
+				</div>
+				<Field name="general.footer">
 					<input
-						type="checkbox"
-						id="removeWebhookSecret"
-						class="form-checkbox"
-						bind:checked={removeWebhookSecret}
+						type="text"
+						class="input form-input"
+						maxlength="2048"
+						bind:value={settings.footer}
 					/>
-					Remove the saved secret
-				</label>
-			{/if}
-		</Section>
+				</Field>
+				<Check name="general.componentsV2" bind:checked={settings.componentsV2} />
+				<p class="-mt-4 pl-9 text-sm" data-testid="layout-status">
+					{#if savedComponentsV2}
+						<span class="text-green-600 dark:text-green-400"
+							><i class="fa-solid fa-circle-check"></i> On for this server.</span
+						>
+						New tickets and new panels use it. To switch a panel you already sent,
+						{#if canOpen(data.guild, 'panels')}
+							<a href="{base}/panels" class="text-blurple hover:underline"
+								>update it on the Panels page</a
+							>.
+						{:else}
+							update it on the Panels page.
+						{/if}
+					{:else}
+						<span class="text-gray-500 dark:text-slate-400">Off: the bot uses classic embeds.</span>
+					{/if}
+				</p>
+			</Section>
 
-		<SaveBar {modified} {loading} {saved} />
-	</form>
+			<Section {...section.dashboard}>
+				<Field name="general.dashboardRoles" group>
+					<div class="mt-2">
+						<DashboardAccess
+							{roles}
+							disabled={viaDashboardRole}
+							bind:value={settings.dashboardRoles}
+						/>
+					</div>
+				</Field>
+			</Section>
+
+			<Section {...section.buttons}>
+				<Field name="general.buttons" group>
+					<div class="mt-2">
+						<ButtonCustomiser {roles} bind:value={settings.buttons} bind:access={buttonAccess} />
+					</div>
+				</Field>
+			</Section>
+
+			<Section {...section.webhook}>
+				{#if viaDashboardRole}
+					<p class="text-sm text-gray-500 dark:text-slate-400" data-testid="webhook-locked">
+						<i class="fa-solid fa-lock mr-1"></i>Only members with Manage Server can change the
+						webhook, because the bot sends it the details of every ticket.
+					</p>
+				{/if}
+				<Field name="general.webhookUrl">
+					<input
+						type="url"
+						inputmode="url"
+						placeholder={viaDashboardRole ? 'None' : 'https://example.com/tickets'}
+						autocomplete="off"
+						class="input form-input"
+						disabled={viaDashboardRole}
+						bind:value={settings.webhookUrl}
+					/>
+				</Field>
+				<Field name="general.webhookSecret">
+					<input
+						type="password"
+						autocomplete="new-password"
+						placeholder={hadWebhookSecret
+							? viaDashboardRole
+								? 'Saved (hidden)'
+								: 'Saved (hidden). Type to replace it'
+							: viaDashboardRole
+								? 'None'
+								: 'Optional'}
+						disabled={removeWebhookSecret || viaDashboardRole}
+						class="input form-input"
+						bind:value={webhookSecret}
+					/>
+				</Field>
+				{#if hadWebhookSecret && !viaDashboardRole}
+					<label for="removeWebhookSecret" class="flex items-center gap-3 text-base">
+						<input
+							type="checkbox"
+							id="removeWebhookSecret"
+							class="form-checkbox m-0"
+							bind:checked={removeWebhookSecret}
+						/>
+						Remove the saved secret
+					</label>
+				{/if}
+			</Section>
+
+			<SaveBar modified={changes.modified} {loading} saved={saved && !changes.modified} />
+		</form>
+	</div>
 </div>

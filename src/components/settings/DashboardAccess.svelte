@@ -5,9 +5,9 @@
 	/**
 	 * Which roles can use the dashboard, and what each one can do: `[{ id, permissions }]`.
 	 * `disabled` shows them read-only (only Manage Server can change them).
-	 * @type {{ roles: any[], value: { id: string, permissions: string[] }[], disabled?: boolean, onmodified?: () => void }}
+	 * @type {{ roles: any[], value: { id: string, permissions: string[] }[], disabled?: boolean }}
 	 */
-	let { roles, value = $bindable([]), disabled = false, onmodified = () => {} } = $props();
+	let { roles, value = $bindable([]), disabled = false } = $props();
 
 	const MAX = 25;
 	const roleOf = (id) => roles.find((role) => role.id === id);
@@ -20,7 +20,6 @@
 	};
 	const remove = (index) => {
 		value.splice(index, 1);
-		onmodified();
 	};
 </script>
 
@@ -72,26 +71,18 @@
 
 	{#if disabled}
 		<Hint>Only members with Manage Server can change this.</Hint>
-	{:else}
-		{#if value.length < MAX}
-			<label class="font-medium">
-				Add a role
-				<select class="input form-multiselect font-normal" onchange={add}>
-					<option value="">Choose a role…</option>
-					{#each available as role (role.id)}
-						<option value={role.id} style={role._style}>
-							{role.unicodeEmoji || ''}
-							{role.name}
-						</option>
-					{/each}
-				</select>
-			</label>
-		{/if}
-		<Hint>
-			Members with several of these roles can do everything any of them allows. Whatever you tick,
-			only Manage Server can read tickets and statistics here, choose staff and ping roles, set
-			where transcripts, logs and webhook events go, delete a category that has tickets, reset the
-			server or change this list. Only the server's owner can export or import.
-		</Hint>
+	{:else if value.length < MAX}
+		<label class="font-medium">
+			Add a role
+			<select class="input form-multiselect font-normal" onchange={add}>
+				<option value="">Choose a role…</option>
+				{#each available as role (role.id)}
+					<option value={role.id} style={role._style}>
+						{role.unicodeEmoji || ''}
+						{role.name}
+					</option>
+				{/each}
+			</select>
+		</label>
 	{/if}
 </div>

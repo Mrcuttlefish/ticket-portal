@@ -33,7 +33,9 @@
 
 	const del = async (q) => {
 		if (q._real !== false) {
-			const confirmed = confirm('Are you sure? This will delete all responses.');
+			const confirmed = confirm(
+				`Delete "${q.label}" now? This also deletes every answer to it, and can't be undone.`
+			);
 			if (!confirmed) return false;
 			loading[q.id] = true;
 			const url = `/api/admin/guilds/${$page.params.guild}/categories/${$page.params.category}/questions/${q.id}`;
@@ -43,14 +45,13 @@
 			});
 			loading[q.id] = false;
 			if (!response.ok) {
-				const body = await response.json();
-				console.log(body);
+				alert("The question couldn't be deleted. Try again in a moment.");
 				return;
 			}
 		}
 		const i = qS.questions.findIndex((x) => q.id === x.id);
 		qS.questions.splice(i, 1);
-		loading = false;
+		loading[q.id] = false;
 	};
 </script>
 
@@ -63,12 +64,13 @@
 					></i>
 
 					<div class="w-full">
-						{q.label}
+						<span class="font-medium">{q.label}</span>
 						<button
 							type="button"
 							disabled={loading[q.id]}
 							class="text-red-300 transition duration-300 hover:text-red-500 disabled:cursor-not-allowed dark:text-red-500/50 dark:hover:text-red-500"
 							title="Remove"
+							aria-label="Remove {q.label}"
 							onclick={() => del(q)}
 						>
 							{#if loading[q.id]}
@@ -96,12 +98,8 @@
 						<div class="grid grid-cols-1 gap-3">
 							<div>
 								<label class="font-medium">
-									Type
+									Kind of answer
 									<Required />
-									<i
-										class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-										title="What type of input should the question use?"
-									></i>
 									<select
 										class="input form-multiselect text-sm"
 										required
@@ -117,9 +115,9 @@
 											}
 										}}
 									>
-										<option value={null} class="p-1" default disabled>Select an input type</option>
-										<option value="TEXT" class="p-1"> Text </option>
-										<option value="MENU" class="p-1"> Select menu </option>
+										<option value={null} class="p-1" default disabled>Choose one</option>
+										<option value="TEXT" class="p-1">Text the member writes</option>
+										<option value="MENU" class="p-1">Choose from a list</option>
 									</select>
 								</label>
 							</div>

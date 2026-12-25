@@ -34,6 +34,9 @@ const readBody = (req) =>
 
 const g = `/api/admin/guilds/${f.GUILD_ID}`;
 
+/** tests can use a server that hasn't been set up yet (no categories, panels or tickets) with a cookie */
+const isNew = (req) => /(?:^|;\s*)e2e_new_server=1/.test(req.headers.cookie ?? '');
+
 http
 	.createServer(async (req, res) => {
 		const url = new URL(req.url, 'http://localhost');
@@ -147,13 +150,15 @@ http
 			return json(res, 200, { ok: true });
 		}
 		if (p === '/api/client') return json(res, 200, f.client);
-		if (p === '/api/admin/guilds') return json(res, 200, [f.guild]);
+		if (p === '/api/admin/guilds') return json(res, 200, [{ ...f.guild, added: true }]);
 		if (p === g) {
 			// tests can sign in "with a dashboard role" (settings only) with a cookie
 			const viaDashboardRole = /(?:^|;\s*)e2e_dashboard_role=1/.test(req.headers.cookie ?? '');
-			const guild = ownerId
-				? { ...f.guild, ownerId, canManageData: ownerId === f.user.id }
-				: f.guild;
+			const guild = {
+				...f.guild,
+				...(ownerId ? { ownerId, canManageData: ownerId === f.user.id } : {}),
+				...(isNew(req) ? { stats: { ...f.guild.stats, categories: [], tickets: 0 } } : {})
+			};
 			// like the bot, no ticket statistics for dashboard roles
 			const stats = {
 				categories: guild.stats.categories.map(({ id, name }) => ({ id, name })),
@@ -183,6 +188,12 @@ http
 			});
 			return res.end('PK');
 		}
+		if (p === `${g}/categories` && isNew(req)) {
+			return req.method === 'POST'
+				? json(res, 200, { id: 2, ...JSON.parse(body) })
+				: json(res, 200, []);
+		}
+		if (p === `${g}/history` && isNew(req)) return json(res, 200, { entries: [], total: 0 });
 		if (p === `${g}/categories`) {
 			const viaDashboardRole = /(?:^|;\s*)e2e_dashboard_role=1/.test(req.headers.cookie ?? '');
 			return json(res, 200, [

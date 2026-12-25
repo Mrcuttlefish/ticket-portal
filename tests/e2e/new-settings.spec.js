@@ -1,4 +1,4 @@
-import { test, expect } from './helpers.js';
+import { test, expect, openSettings } from './helpers.js';
 import { GUILD_ID, CATEGORY_ID } from './fixtures.js';
 
 /** Submit the page's form and return the parsed body of the PATCH it sends. */
@@ -20,8 +20,7 @@ test.describe('general settings', () => {
 	const path = `/settings/${GUILD_ID}/general`;
 
 	test('saves unchanged settings without breaking anything', async ({ page, request, issues }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		const body = await submitAndCapture(page, request, '/settings', 'Save changes');
 		// days off are sent as 00:00-00:00, never null
 		expect(body.workingHours).toEqual([
@@ -51,12 +50,11 @@ test.describe('general settings', () => {
 	});
 
 	test('new options are saved', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
-		await page.getByRole('checkbox', { name: /^Close requests/ }).uncheck();
-		await page.getByRole('checkbox', { name: /^Ghost ping/ }).check();
+		await openSettings(page, path);
+		await page.getByRole('checkbox', { name: /^Ask before closing/ }).uncheck();
+		await page.getByRole('checkbox', { name: /^Ping members when staff reply/ }).check();
 		await page.getByRole('checkbox', { name: /^Use Discord's new message layout/ }).check();
-		await page.getByRole('spinbutton', { name: /^Ticket number offset/ }).fill('1000');
+		await page.getByRole('spinbutton', { name: /^Continue numbering from/ }).fill('1000');
 		await page.getByRole('textbox', { name: 'Secret' }).fill('s3cret');
 		await page.getByLabel('Holiday date').fill('2027-01-01');
 		await page.getByRole('button', { name: 'Add holiday' }).click();
@@ -75,13 +73,12 @@ test.describe('general settings', () => {
 		page,
 		request
 	}) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByLabel('Close button label').fill('Done');
 		await page.getByLabel('Close button colour').selectOption('SUCCESS');
 		await page.getByLabel('Claim button emoji').fill('🙋');
-		await page.getByRole('checkbox', { name: 'Release the claim' }).check();
-		await page.getByRole('checkbox', { name: /opening message again/ }).check();
+		await page.getByRole('checkbox', { name: /^Unclaim tickets when they are moved/ }).check();
+		await page.getByRole('checkbox', { name: /^Send the new opening message when moved/ }).check();
 		await page.getByRole('spinbutton', { name: /^Open tickets per member/ }).fill('3');
 
 		const body = await submitAndCapture(page, request, '/settings', 'Save changes');
@@ -98,14 +95,13 @@ test.describe('general settings', () => {
 		page,
 		request
 	}) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
-		await expect(page.getByText('Logged events')).toHaveCount(0);
+		await openSettings(page, path);
+		await expect(page.getByText('What to log')).toHaveCount(0);
 		await page.getByLabel('Log channel').selectOption('3');
 		await page.getByRole('checkbox', { name: 'Tickets claimed', exact: true }).uncheck();
 		await page.getByRole('checkbox', { name: 'Settings changes', exact: true }).uncheck();
 		await page.getByLabel('Transcript channel').selectOption('3');
-		await page.getByRole('checkbox', { name: /Send the transcript to the member/ }).check();
+		await page.getByRole('checkbox', { name: /^Send members their transcript/ }).check();
 		const body = await submitAndCapture(page, request, '/settings', 'Save changes');
 		expect(body.logChannel).toBe('3');
 		expect(body.logExclude).toEqual(['ticket.claim', 'admin']);
@@ -114,8 +110,7 @@ test.describe('general settings', () => {
 	});
 
 	test('no transcript channel is sent as null', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		const body = await submitAndCapture(page, request, '/settings', 'Save changes');
 		expect(body.transcriptChannel).toBeNull();
 		expect(body.transcriptDm).toBe(false);
@@ -123,8 +118,7 @@ test.describe('general settings', () => {
 	});
 
 	test('saving stays on the page and confirms', async ({ page }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByRole('textbox', { name: /^Footer/ }).fill('Thanks for waiting');
 		await expect(page.getByText('You have unsaved changes')).toBeVisible();
 		await page.getByRole('button', { name: 'Save changes' }).click();
@@ -133,20 +127,18 @@ test.describe('general settings', () => {
 	});
 
 	test('the webhook secret can be removed', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByRole('checkbox', { name: 'Remove the saved secret' }).check();
 		const body = await submitAndCapture(page, request, '/settings', 'Save changes');
 		expect(body.webhookSecret).toBeNull();
 	});
 
 	test('an http webhook URL is rejected before saving', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByPlaceholder('https://example.com/tickets').fill('http://example.com/hook');
 		const before = (await (await request.get('/__requests')).json()).length;
 		await page.getByRole('button', { name: 'Save changes' }).click();
-		await expect(page.getByText('must start with https://')).toBeVisible();
+		await expect(page.getByRole('alert').getByText('must start with https://')).toBeVisible();
 		const requests = (await (await request.get('/__requests')).json()).slice(before);
 		expect(requests.find((r) => r.method === 'PATCH')).toBeUndefined();
 	});
@@ -156,8 +148,7 @@ test.describe('category options', () => {
 	const path = `/settings/${GUILD_ID}/categories/${CATEGORY_ID}`;
 
 	test('defaults are sent as "use the server setting"', async ({ page, request, issues }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		const body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body).toMatchObject({
 			anonymous: false,
@@ -187,22 +178,22 @@ test.describe('category options', () => {
 	});
 
 	test('Ticket Tool parity (P2) options are saved', async ({ page, request, issues }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
-		await page.getByRole('textbox', { name: 'Panel button label' }).fill('Get help');
+		await openSettings(page, path);
+		await page.getByRole('textbox', { name: /^Panel button text/ }).fill('Get help');
 		await page.getByLabel('Panel button colour').selectOption('SUCCESS');
 		await page.getByLabel('When a ticket closes').selectOption('keep');
 		await page.getByRole('textbox', { name: 'Channel name when closed' }).fill('closed-{num}');
 		await page.getByRole('spinbutton', { name: /^Kept closed tickets per member/ }).fill('2');
 		await page.getByRole('textbox', { name: 'Closed message' }).fill('Thanks {username}');
 		await page.getByRole('textbox', { name: 'Reopened message' }).fill('Welcome back');
-		await page.getByRole('textbox', { name: 'DM when a ticket opens' }).fill('Got it');
+		await page
+			.getByRole('textbox', { name: /^Private message when a ticket opens/ })
+			.fill('Got it');
 		await page.getByRole('checkbox', { name: /^Private staff thread/ }).check();
 		await page.getByLabel('Outside working hours').selectOption('BLOCK');
 		await page.getByRole('checkbox', { name: /^Different working hours/ }).check();
 		await page.getByLabel('Monday start').fill('10:00');
 		await page.getByLabel('Monday end').fill('18:00');
-		await page.getByText('More options').click();
 		await page.getByLabel('Ticket opened: give').selectOption(['11']);
 		await page.getByLabel('Ticket closed: take away').selectOption(['11']);
 
@@ -229,10 +220,7 @@ test.describe('category options', () => {
 		page,
 		request
 	}) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
-		await page.getByText('More options').click();
-
+		await openSettings(page, path);
 		await page.getByRole('button', { name: 'Add role limit' }).click();
 		await page.getByLabel('Role for limit 1').selectOption('11');
 		await page.getByLabel('Ticket limit 1').fill('3');
@@ -241,12 +229,13 @@ test.describe('category options', () => {
 		await page.getByLabel('Creator roles for rule 1').selectOption(['11']);
 		await page.getByLabel('Roles to ping for rule 1').selectOption(['10']);
 
-		await page.getByLabel('Fallback categories').selectOption(['2']);
-		await page.getByLabel('Blocked roles').selectOption(['12']);
-		await page.getByLabel('Archive messages').selectOption('off');
+		await page.getByRole('listbox', { name: 'Overflow categories' }).selectOption(['2']);
+		await page.getByRole('listbox', { name: 'Blocked roles' }).selectOption(['12']);
+		await page.getByLabel('Save messages').selectOption('off');
+		await page.getByRole('checkbox', { name: /^Claiming/ }).check();
 		await page.getByLabel('Claim button').selectOption('on');
-		await page.getByRole('textbox', { name: 'Stale after' }).fill('off');
-		await page.getByRole('textbox', { name: 'Auto close after' }).fill('12h');
+		await page.getByRole('textbox', { name: /^Remind after/ }).fill('off');
+		await page.getByRole('textbox', { name: /^Close after/ }).fill('12h');
 
 		const body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.roleLimits).toEqual([{ role: '11', limit: 3 }]);
@@ -261,16 +250,14 @@ test.describe('category options', () => {
 	});
 
 	test('anonymous staff can be turned on', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByLabel('Anonymous staff').check();
 		const body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.anonymous).toBe(true);
 	});
 
 	test('anonymous members can be turned on', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByLabel('Anonymous members').check();
 		const body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.anonymousCreator).toBe(true);
@@ -278,8 +265,7 @@ test.describe('category options', () => {
 	});
 
 	test('tag suggestions can be turned on', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByLabel('Suggest tags').check();
 		const body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.suggestTags).toBe(true);
@@ -289,8 +275,7 @@ test.describe('category options', () => {
 		page,
 		request
 	}) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		const body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body).toMatchObject({
 			keepClosedFor: null,
@@ -304,42 +289,37 @@ test.describe('category options', () => {
 	});
 
 	test('closed channels can be kept, for a while or until deleted', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByLabel('When a ticket closes').selectOption('timed');
 		await page.getByRole('textbox', { name: /^Delete closed channels after/ }).fill('2d');
 		let body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.keepClosedFor).toBe(2 * 86_400_000);
 		// saving goes back to the category list; let that finish before opening the category again
-		await page.waitForURL(/\/categories\/?$/);
+		await page.waitForURL(/\/categories\/?(\?|$)/);
 
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByLabel('When a ticket closes').selectOption('keep');
 		body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.keepClosedFor).toBe(0);
 	});
 
 	test('the opening message can be plain text or off', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByRole('combobox', { name: /^Style/ }).selectOption('OFF');
 		await expect(page.getByRole('textbox', { name: /^Opening message/ })).toBeDisabled();
 		let body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.openingStyle).toBe('OFF');
 		// saving goes back to the category list; let that finish before opening the category again
-		await page.waitForURL(/\/categories\/?$/);
+		await page.waitForURL(/\/categories\/?(\?|$)/);
 
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await page.getByRole('combobox', { name: /^Style/ }).selectOption('TEXT');
 		body = await submitAndCapture(page, request, `/categories/${CATEGORY_ID}`);
 		expect(body.openingStyle).toBe('TEXT');
 	});
 
 	test('claiming options are shown when claiming is on, and saved', async ({ page, request }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
+		await openSettings(page, path);
 		await expect(page.getByLabel('Staff can take over claimed tickets')).toHaveCount(0);
 		await page.getByRole('checkbox', { name: /^Claiming/ }).check();
 		await page.getByLabel('Hide claimed tickets from other staff').uncheck();
@@ -359,11 +339,9 @@ test.describe('category options', () => {
 	});
 
 	test('the main Discord category is not offered as a fallback', async ({ page }) => {
-		await page.goto(path);
-		await page.waitForLoadState('networkidle');
-		await page.getByText('More options').click();
+		await openSettings(page, path);
 		const values = await page
-			.getByLabel('Fallback categories')
+			.getByRole('listbox', { name: 'Overflow categories' })
 			.locator('option')
 			.evaluateAll((options) => options.map((o) => o.value));
 		expect(values).toEqual(['2']);
@@ -396,7 +374,7 @@ test.describe('tags', () => {
 		await expect(page.getByText(/Prevented 0/)).toHaveCount(0);
 
 		const before = (await (await request.get('/__requests')).json()).length;
-		await page.getByText('Click to expand').first().click();
+		await page.getByRole('button', { name: /^password/ }).click();
 		await page.locator('form#\\31 ').evaluate((f) => f.requestSubmit());
 		let patch;
 		await expect

@@ -1,16 +1,13 @@
 <script>
 	let { question = $bindable() } = $props();
 	import Required from '../Required.svelte';
+	import Hint from '../settings/Hint.svelte';
 </script>
 
 <div>
 	<label class="font-medium">
-		Label
+		Question
 		<Required />
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The title of the question"
-		></i>
 		<input
 			type="text"
 			class="input form-input text-sm"
@@ -18,15 +15,12 @@
 			maxlength="45"
 			bind:value={question.label}
 		/>
+		<Hint>What members are asked. 45 characters at most.</Hint>
 	</label>
 </div>
 <div>
 	<label class="font-medium">
 		Maximum length
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The maximum input length"
-		></i>
 		<input
 			type="number"
 			class="input form-input text-sm"
@@ -35,15 +29,12 @@
 			max="1000"
 			bind:value={question.maxLength}
 		/>
+		<Hint>The most characters members can write. 1000 at most.</Hint>
 	</label>
 </div>
 <div>
 	<label class="font-medium">
 		Minimum length
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The minimum input length"
-		></i>
 		<input
 			type="number"
 			class="input form-input text-sm"
@@ -52,46 +43,36 @@
 			max="1000"
 			bind:value={question.minLength}
 		/>
+		<Hint>The fewest characters members must write. 0 means any length.</Hint>
 	</label>
 </div>
 <div>
 	<label class="font-medium">
 		Placeholder
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="The placeholder value, such as a hint"
-		></i>
 		<input
 			type="text"
 			class="input form-input text-sm"
 			maxlength="100"
 			bind:value={question.placeholder}
 		/>
+		<Hint>Example text shown in the empty box. It disappears when members start writing.</Hint>
 	</label>
 </div>
 <div>
-	<label for="required" class="font-medium">
+	<label for="required-{question.id}" class="font-medium">
 		Required
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="Require input?"
-		></i>
 		<input
 			type="checkbox"
-			id="required"
-			name="required"
+			id="required-{question.id}"
 			class="form-checkbox"
 			bind:checked={question.required}
 		/>
+		<Hint>When off, members can skip this question.</Hint>
 	</label>
 </div>
 <div>
 	<label class="font-medium">
-		Style
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="How big should the input box be?"
-		></i>
+		Size of the box
 		<select class="input form-multiselect" required bind:value={question.style}>
 			<option value={1} class="p-1">
 				<!-- <i class="fa-solid fa-hashtag text-gray-500 dark:text-slate-400" /> -->
@@ -106,12 +87,9 @@
 </div>
 <div>
 	<label class="font-medium">
-		Value
-		<i
-			class="fa-solid fa-circle-question cursor-help text-gray-500 dark:text-slate-400"
-			title="A pre-filled value"
-		></i>
+		Already filled in with
 		<textarea class="input form-input text-sm" maxlength="1000" bind:value={question.value}
 		></textarea>
+		<Hint>Text that is already in the box. Members can change it.</Hint>
 	</label>
 </div>
