@@ -49,7 +49,7 @@ test('a new poll must be named or anonymous, and is posted', async ({ page, requ
 	expect(issues.csp).toEqual([]);
 });
 
-test('named polls show who voted, anonymous polls never do', async ({ page, issues }) => {
+test('named polls show who voted, anonymous polls never do', async ({ page, request, issues }) => {
 	const named = page.getByRole('article', { name: 'What should we eat?' });
 	await expect(named.getByText('100% (1)')).toBeVisible();
 	await expect(named.getByText('<b>Pasta</b>')).toBeVisible();
@@ -65,6 +65,10 @@ test('named polls show who voted, anonymous polls never do', async ({ page, issu
 	await anonymous.getByRole('button', { name: 'Close' }).click();
 	await anonymous.getByRole('button', { name: 'Yes, close it' }).click();
 	await expect(anonymous.getByText('75% (3)')).toBeVisible();
+	const close = (await requests(request)).findLast(
+		(r) => r.path.endsWith('/close') && r.path.includes('/polls/')
+	);
+	expect(close.body, 'some proxies break a POST without a body').toBe('{}');
 	await expect(anonymous.getByText('Closed', { exact: true })).toBeVisible();
 	await expect(anonymous.getByRole('button', { name: 'See who voted' })).toHaveCount(0);
 	expect(issues.errors).toEqual([]);
