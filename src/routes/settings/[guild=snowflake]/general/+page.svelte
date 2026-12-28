@@ -18,6 +18,7 @@
 	import {
 		DESTINATIONS,
 		LOG_EVENTS,
+		NORMAL_NOTICES,
 		WEBHOOK_SECRET_MASK,
 		buttonRolesToForm,
 		buttonsFromForm,
@@ -72,6 +73,8 @@
 	settings.moveRelease ??= false;
 	settings.moveResend ??= false;
 	settings.userLimit ??= 0;
+	settings.anonymousPollNotice ??= '';
+	settings.anonymousTicketNotice ??= '';
 
 	// the bot never sends the secret back, only a mask when one is set
 	let hadWebhookSecret = $state(settings.webhookSecret === WEBHOOK_SECRET_MASK);
@@ -351,6 +354,27 @@
 						{/if}
 					</div>
 				{/if}
+			</Section>
+
+			<Section {...section.anonymous}>
+				<Field name="general.anonymousPollNotice">
+					<textarea
+						class="input form-input"
+						rows="3"
+						maxlength="500"
+						placeholder={NORMAL_NOTICES.poll}
+						bind:value={settings.anonymousPollNotice}
+					></textarea>
+				</Field>
+				<Field name="general.anonymousTicketNotice">
+					<textarea
+						class="input form-input"
+						rows="3"
+						maxlength="1000"
+						placeholder={NORMAL_NOTICES.ticket}
+						bind:value={settings.anonymousTicketNotice}
+					></textarea>
+				</Field>
 			</Section>
 
 			<Section {...section.appearance}>

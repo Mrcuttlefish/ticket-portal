@@ -191,6 +191,13 @@ export function closedChannelFromForm({ mode, after }) {
 	return value;
 }
 
+/** What the bot says when a server hasn't written its own text (`poll.message` and `dm.anonymous` in the bot's en-GB.yml) */
+export const NORMAL_NOTICES = {
+	poll: '🔒 Anonymous. Nobody in the server can see who voted. The bot keeps a private record for safety and legal reasons.',
+	ticket:
+		"Your account is stored privately with the ticket, so that you can be identified if it's ever needed for safety or legal reasons."
+};
+
 /** Events that can be left out of the log channel (the bot's `logExclude`) */
 export const LOG_EVENTS = [
 	['ticket.create', 'Tickets created'],

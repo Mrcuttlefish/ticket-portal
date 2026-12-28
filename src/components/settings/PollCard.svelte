@@ -17,7 +17,15 @@
 	const request = async (path, method, done) => {
 		try {
 			loading = true;
-			const response = await fetch(url + path, { method, credentials: 'include' });
+			const response = await fetch(url + path, {
+				method,
+				credentials: 'include',
+				// some proxies change a POST without a body in a way the bot refuses, so it's never empty
+				...(method === 'POST' && {
+					body: '{}',
+					headers: { 'Content-Type': 'application/json; charset=UTF-8' }
+				})
+			});
 			const body = await response.json();
 			if (!response.ok) throw body;
 			done(body);

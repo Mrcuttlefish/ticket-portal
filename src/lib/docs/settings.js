@@ -46,6 +46,12 @@ export const GENERAL_SECTIONS = [
 		description: 'Where the bot can answer messages with a tag by itself.'
 	},
 	{
+		id: 'anonymous',
+		title: 'Anonymous polls and tickets',
+		icon: 'fa-solid fa-user-secret',
+		description: 'What members are told about their privacy.'
+	},
+	{
 		id: 'appearance',
 		title: 'Language and appearance',
 		icon: 'fa-solid fa-palette',
@@ -299,6 +305,24 @@ export const GENERAL_DOCS = {
 		section: 'appearance',
 		label: 'Error colour',
 		help: 'Used when something went wrong.'
+	},
+	anonymousPollNotice: {
+		section: 'anonymous',
+		label: 'Text on anonymous polls',
+		help: 'Shown at the bottom of anonymous polls, and to members when they vote in one. Leave empty for the normal text.',
+		more: [
+			'Polls that are still open are updated when you save. Closed polls keep their text.',
+			"This only changes the text. The bot always keeps a private record of who voted, for safety and legal reasons, so don't promise that nobody can ever find out."
+		]
+	},
+	anonymousTicketNotice: {
+		section: 'anonymous',
+		label: 'Text for anonymous members',
+		help: 'Shown at the bottom of the direct message members get when they open an anonymous ticket. Leave empty for the normal text.',
+		more: [
+			'The part above it, which explains how to chat and what staff can see, always stays.',
+			"This only changes the text. The bot always keeps a private record of who opened the ticket, for safety and legal reasons, so don't promise that nobody can ever find out."
+		]
 	},
 	footer: {
 		section: 'appearance',
